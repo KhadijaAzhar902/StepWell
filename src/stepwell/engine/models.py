@@ -8,6 +8,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     LargeBinary,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -39,3 +40,20 @@ class ApiKey(Base):
     key_hash: Mapped[bytes] = mapped_column(LargeBinary, unique=True)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     revoked_at: Mapped[datetime | None]
+
+
+class Agent(Base):
+    """One immutable version of an agent. A run keeps the version it began with."""
+
+    __tablename__ = "agents"
+    __table_args__ = (UniqueConstraint("team_id", "name", "digest"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"))
+    name: Mapped[str]
+    digest: Mapped[str]
+    model: Mapped[str]
+    instructions: Mapped[str]
+    tools: Mapped[list[Any]]
+    max_turns: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
