@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -37,6 +38,24 @@ class RunStatus(enum.StrEnum):
 
 
 FINAL = frozenset({RunStatus.COMPLETED, RunStatus.FAILED, RunStatus.CANCELLED})
+
+
+class StepKind(enum.StrEnum):
+    MODEL = "model"
+    TOOL = "tool"
+
+
+class StepStatus(enum.StrEnum):
+    AWAITING_APPROVAL = "awaiting_approval"
+    READY = "ready"
+    STARTED = "started"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    REJECTED = "rejected"
+    UNKNOWN = "unknown"  # it may or may not have happened
+
+
+SETTLED = frozenset({StepStatus.SUCCEEDED, StepStatus.FAILED, StepStatus.REJECTED})
 
 
 def _one_of(column: str, values: type[enum.StrEnum]) -> CheckConstraint:
@@ -107,3 +126,36 @@ class Run(Base):
     lease_id: Mapped[uuid.UUID | None]
     created_at: Mapped[datetime]
     finished_at: Mapped[datetime | None]
+
+
+class Step(Base):
+    """One model call or tool call. Settled steps are never changed."""
+
+    __tablename__ = "steps"
+    __table_args__ = (
+        _one_of("kind", StepKind),
+        _one_of("status", StepStatus),
+        UniqueConstraint("run_id", "seq"),
+        UniqueConstraint("run_id", "tool_use_id"),
+    )
+
+    # Doubles as the idempotency key given to the tool.
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"))
+    seq: Mapped[int]
+    kind: Mapped[str]
+    status: Mapped[str]
+    name: Mapped[str]
+    tool_use_id: Mapped[str | None]
+    input: Mapped[dict[str, Any] | None]
+    output: Mapped[dict[str, Any] | None]
+    error: Mapped[str | None]
+    attempt: Mapped[int] = mapped_column(default=0)
+    lease_id: Mapped[uuid.UUID | None]  # the lease that last started it
+    input_tokens: Mapped[int] = mapped_column(BigInteger, default=0)
+    output_tokens: Mapped[int] = mapped_column(BigInteger, default=0)
+    decided_by: Mapped[str | None]
+    decision_note: Mapped[str | None]
+    created_at: Mapped[datetime]
+    started_at: Mapped[datetime | None]
+    settled_at: Mapped[datetime | None]
