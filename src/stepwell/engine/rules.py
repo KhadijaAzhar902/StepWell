@@ -9,8 +9,30 @@ unless a person has said that the first attempt did not take effect.
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from .models import Agent, Run, RunStatus, Step, StepKind, StepStatus
+
+
+def _tool_step(
+    run: Run, steps: list[Step], agent: Agent, call: dict[str, Any], now: datetime
+) -> Step:
+    found = next((s for s in steps if s.tool_use_id == call["id"]), None)
+    if found is not None:
+        return found
+    step = _new_step(run, steps, StepKind.TOOL, call["name"], now)
+    step.tool_use_id, step.input = call["id"], call.get("input", {})
+    tool = _tool(agent, step.name)
+    if tool is None:
+        step.status, step.settled_at = StepStatus.FAILED, now
+        step.error = f"There is no tool named {step.name}."
+    elif tool["needs_approval"]:
+        step.status = StepStatus.AWAITING_APPROVAL
+    return step
+
+
+def _tool(agent: Agent, name: str) -> dict[str, Any] | None:
+    return next((t for t in agent.tools if t["name"] == name), None)
 
 
 def _add_model_step(run: Run, steps: list[Step], agent: Agent, now: datetime) -> Step:
