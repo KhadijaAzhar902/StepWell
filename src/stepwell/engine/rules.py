@@ -8,10 +8,13 @@ unless a person has said that the first attempt did not take effect.
 """
 
 import uuid
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
 from .models import SETTLED, Agent, Run, RunStatus, Step, StepKind, StepStatus
+
+MAX_ATTEMPTS = 5
 
 
 def advance(run: Run, steps: list[Step], agent: Agent, now: datetime) -> Step | None:
@@ -57,6 +60,13 @@ def advance(run: Run, steps: list[Step], agent: Agent, now: datetime) -> Step | 
     return _start(run, _add_model_step(run, steps, agent, now), now)
 
 
+def recover(steps: Sequence[Step], agent: Agent, now: datetime) -> None:
+    """Deal with steps that a vanished worker had started but not finished."""
+    for step in steps:
+        if step.status == StepStatus.STARTED:
+            _in_doubt(step, agent, now, "the worker stopped before reporting a result")
+
+
 def _tool_step(
     run: Run, steps: list[Step], agent: Agent, call: dict[str, Any], now: datetime
 ) -> Step:
@@ -76,6 +86,22 @@ def _tool_step(
 
 def _tool(agent: Agent, name: str) -> dict[str, Any] | None:
     return next((t for t in agent.tools if t["name"] == name), None)
+
+
+def _in_doubt(step: Step, agent: Agent, now: datetime, error: str) -> None:
+    step.error = error
+    if step.kind == StepKind.MODEL:
+        # Asking the model again costs money but changes nothing in the world.
+        repeatable = True
+    else:
+        tool = _tool(agent, step.name)
+        repeatable = tool is not None and bool(tool["retry_safe"])
+    if repeatable and step.attempt < MAX_ATTEMPTS:
+        step.status = StepStatus.READY
+    elif step.kind == StepKind.MODEL:
+        step.status, step.settled_at = StepStatus.FAILED, now
+    else:
+        step.status = StepStatus.UNKNOWN
 
 
 def _add_model_step(run: Run, steps: list[Step], agent: Agent, now: datetime) -> Step:
