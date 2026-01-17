@@ -9,12 +9,24 @@ unless a person has said that the first attempt did not take effect.
 
 import uuid
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
+from enum import StrEnum
 from typing import Any
 
-from .models import SETTLED, Agent, Run, RunStatus, Step, StepKind, StepStatus
+from .models import FINAL, SETTLED, Agent, Run, RunStatus, Step, StepKind, StepStatus
 
 MAX_ATTEMPTS = 5
+_BACKOFF = [timedelta(seconds=s) for s in (2, 10, 30, 120)]
+
+
+class ConflictError(Exception):
+    """The request no longer matches the state of the run."""
+
+
+class Outcome(StrEnum):
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"  # it definitely did not take effect
+    UNCERTAIN = "uncertain"  # an error left the result in doubt
 
 
 def advance(run: Run, steps: list[Step], agent: Agent, now: datetime) -> Step | None:
@@ -65,6 +77,45 @@ def recover(steps: Sequence[Step], agent: Agent, now: datetime) -> None:
     for step in steps:
         if step.status == StepStatus.STARTED:
             _in_doubt(step, agent, now, "the worker stopped before reporting a result")
+
+
+def report(
+    run: Run,
+    step: Step,
+    agent: Agent,
+    lease_id: uuid.UUID,
+    outcome: Outcome,
+    now: datetime,
+    *,
+    output: dict[str, Any] | None = None,
+    error: str | None = None,
+) -> bool:
+    """Record what a worker says about a step. True if it may carry on.
+
+    A worker that lost its lease may still settle a step it started, as long as
+    nobody has started that step again: its word is better than a guess.
+    """
+    late = step.status == StepStatus.UNKNOWN
+    if step.lease_id != lease_id or not (late or step.status == StepStatus.STARTED):
+        raise ConflictError("this step is no longer yours to report on")
+    if outcome == Outcome.UNCERTAIN:
+        if late:
+            return False
+        _in_doubt(step, agent, now, error or "the result is uncertain")
+        if step.status == StepStatus.READY and run.status not in FINAL:
+            run.status = RunStatus.QUEUED
+            run.lease_id = None
+            run.available_at = now + _BACKOFF[min(step.attempt, len(_BACKOFF)) - 1]
+            return False
+    else:
+        step.status = StepStatus.SUCCEEDED if outcome == Outcome.SUCCEEDED else StepStatus.FAILED
+        step.output, step.error, step.settled_at = output, error, now
+    if run.status in FINAL:
+        return False
+    if late:
+        _wake(run, now)
+        return False
+    return run.lease_id == lease_id
 
 
 def _tool_step(
@@ -141,3 +192,8 @@ def _finish(
 ) -> None:
     run.status, run.output, run.error = status, output, error
     run.finished_at, run.lease_id = now, None
+
+
+def _wake(run: Run, now: datetime) -> None:
+    if run.status == RunStatus.WAITING:
+        run.status, run.available_at = RunStatus.QUEUED, now
