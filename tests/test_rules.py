@@ -8,7 +8,7 @@ import pytest
 
 from stepwell.engine import rules
 from stepwell.engine.models import Agent, Run, RunStatus, Step, StepStatus
-from stepwell.engine.rules import Outcome
+from stepwell.engine.rules import ConflictError, Outcome
 
 NOW = datetime(2030, 1, 1, tzinfo=UTC)
 
@@ -91,6 +91,51 @@ def test_a_tool_that_keeps_killing_workers_is_given_to_a_person() -> None:
     for _ in range(rules.MAX_ATTEMPTS):
         step = s.claim()
     assert step is None and s.steps[-1].status == StepStatus.UNKNOWN
+
+
+def test_late_result_settles_the_doubt() -> None:
+    s = Scenario(tool("refund"))
+    step = s.calls("refund")
+    assert step is not None
+    s.claim()
+    assert not s.report(step, output={"content": "refunded"})
+    assert (step.status, s.run.status) == (StepStatus.SUCCEEDED, RunStatus.QUEUED)
+
+
+def test_result_from_a_replaced_attempt_is_refused() -> None:
+    s = Scenario(tool("look", retry_safe=True))
+    step = s.calls("look")
+    assert step is not None and step.lease_id is not None
+    old = step.lease_id
+    s.claim()
+    with pytest.raises(ConflictError):
+        rules.report(s.run, step, s.agent, old, Outcome.SUCCEEDED, NOW, output={"content": "x"})
+
+
+def test_uncertain_retry_safe_tool_backs_off() -> None:
+    s = Scenario(tool("look", retry_safe=True))
+    step = s.calls("look")
+    assert step is not None
+    assert not s.report(step, Outcome.UNCERTAIN, error="timeout")
+    assert s.run.status == RunStatus.QUEUED and s.run.available_at > NOW
+
+
+def test_uncertain_risky_tool_stops_for_a_person() -> None:
+    s = Scenario(tool("refund"))
+    step = s.calls("refund")
+    assert step is not None
+    assert s.report(step, Outcome.UNCERTAIN, error="timeout")
+    assert s.advance() is None and step.status == StepStatus.UNKNOWN
+
+
+def test_model_failures_end_the_run_eventually() -> None:
+    s = Scenario()
+    for _ in range(rules.MAX_ATTEMPTS):
+        step = s.claim()
+        assert step is not None
+        s.report(step, Outcome.UNCERTAIN, error="overloaded")
+    assert s.claim() is None
+    assert (s.run.status, s.run.error) == (RunStatus.FAILED, "overloaded")
 
 
 @pytest.mark.parametrize("reason", ["refusal", "max_tokens", "something_new"])
