@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from stepwell.engine import rules
-from stepwell.engine.models import Agent, Run, RunStatus, Step
+from stepwell.engine.models import Agent, Run, RunStatus, Step, StepStatus
 from stepwell.engine.rules import Outcome
 
 NOW = datetime(2030, 1, 1, tzinfo=UTC)
@@ -58,6 +58,39 @@ def test_answers_without_tools() -> None:
     s.report(step, output=text)
     assert s.advance() is None
     assert (s.run.status, s.run.output) == (RunStatus.COMPLETED, "done")
+
+
+def test_crash_during_a_risky_action_stops_for_a_person() -> None:
+    s = Scenario(tool("refund"))
+    step = s.calls("refund")
+    assert step is not None
+    assert s.claim() is None
+    assert (step.status, s.run.status) == (StepStatus.UNKNOWN, RunStatus.WAITING)
+    assert s.claim() is None, "claiming again must not start it either"
+
+
+def test_nothing_else_runs_while_an_action_is_in_doubt() -> None:
+    s = Scenario(tool("refund"), tool("email"))
+    assert s.calls("refund", "email") is not None
+    assert s.claim() is None
+    assert [x.status for x in s.steps[1:]] == [StepStatus.UNKNOWN, StepStatus.READY]
+
+
+def test_crash_during_a_retry_safe_tool_repeats_it_with_the_same_key() -> None:
+    s = Scenario(tool("look", retry_safe=True))
+    first = s.calls("look")
+    assert first is not None
+    key = first.id
+    again = s.claim()
+    assert again is first and again.id == key and again.attempt == 2
+
+
+def test_a_tool_that_keeps_killing_workers_is_given_to_a_person() -> None:
+    s = Scenario(tool("look", retry_safe=True))
+    step = s.calls("look")
+    for _ in range(rules.MAX_ATTEMPTS):
+        step = s.claim()
+    assert step is None and s.steps[-1].status == StepStatus.UNKNOWN
 
 
 @pytest.mark.parametrize("reason", ["refusal", "max_tokens", "something_new"])
