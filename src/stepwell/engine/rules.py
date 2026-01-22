@@ -118,6 +118,41 @@ def report(
     return run.lease_id == lease_id
 
 
+def conversation(run: Run, steps: Sequence[Step]) -> list[dict[str, Any]]:
+    """The model's messages so far.
+
+    Assistant content is replayed exactly as received: the API rejects history
+    whose thinking blocks have been altered.
+    """
+    messages: list[dict[str, Any]] = [{"role": "user", "content": run.input}]
+    results: dict[str, Step] = {s.tool_use_id: s for s in steps if s.tool_use_id}
+    for step in steps:
+        if step.kind != StepKind.MODEL or step.status != StepStatus.SUCCEEDED:
+            continue
+        content = (step.output or {}).get("content", [])
+        messages.append({"role": "assistant", "content": content})
+        calls = [b["id"] for b in content if b.get("type") == "tool_use"]
+        if calls and all(i in results and results[i].status in SETTLED for i in calls):
+            messages.append({"role": "user", "content": [_tool_result(results[i]) for i in calls]})
+    return messages
+
+
+def _tool_result(step: Step) -> dict[str, Any]:
+    if step.status == StepStatus.SUCCEEDED:
+        text, is_error = (step.output or {}).get("content", ""), False
+    elif step.status == StepStatus.REJECTED:
+        reason = f" Reason: {step.decision_note}" if step.decision_note else ""
+        text, is_error = f"A person declined this action. Do not try it again.{reason}", True
+    else:
+        text, is_error = step.error or "The tool failed.", True
+    return {
+        "type": "tool_result",
+        "tool_use_id": step.tool_use_id,
+        "content": text,
+        "is_error": is_error,
+    }
+
+
 def _tool_step(
     run: Run, steps: list[Step], agent: Agent, call: dict[str, Any], now: datetime
 ) -> Step:

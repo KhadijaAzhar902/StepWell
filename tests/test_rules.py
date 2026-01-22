@@ -60,6 +60,17 @@ def test_answers_without_tools() -> None:
     assert (s.run.status, s.run.output) == (RunStatus.COMPLETED, "done")
 
 
+def test_tool_result_goes_back_to_the_model() -> None:
+    s = Scenario(tool("look"))
+    step = s.calls("look")
+    assert step is not None
+    s.report(step, output={"content": "42"})
+    after = s.advance()
+    assert after is not None and after.kind == "model"
+    result = rules.conversation(s.run, s.steps)[-1]["content"][0]
+    assert (result["content"], result["is_error"]) == ("42", False)
+
+
 def test_crash_during_a_risky_action_stops_for_a_person() -> None:
     s = Scenario(tool("refund"))
     step = s.calls("refund")
