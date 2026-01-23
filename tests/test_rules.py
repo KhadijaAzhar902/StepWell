@@ -123,6 +123,28 @@ def test_result_from_a_replaced_attempt_is_refused() -> None:
         rules.report(s.run, step, s.agent, old, Outcome.SUCCEEDED, NOW, output={"content": "x"})
 
 
+def test_approval_is_required_before_starting() -> None:
+    s = Scenario(tool("refund", needs_approval=True))
+    assert s.calls("refund") is None
+    step = s.steps[-1]
+    assert s.run.status == RunStatus.WAITING and step.attempt == 0
+    assert s.claim() is None
+    rules.decide(s.run, step, approve=True, by="sam", note=None, now=NOW)
+    assert s.claim() is step
+    with pytest.raises(ConflictError):
+        rules.decide(s.run, step, approve=False, by="sam", note=None, now=NOW)
+
+
+def test_rejection_is_explained_to_the_model() -> None:
+    s = Scenario(tool("refund", needs_approval=True))
+    s.calls("refund")
+    rules.decide(s.run, s.steps[-1], approve=False, by="sam", note="too much", now=NOW)
+    following = s.claim()
+    assert following is not None and following.kind == "model"
+    result = rules.conversation(s.run, s.steps)[-1]["content"][0]
+    assert result["is_error"] and "too much" in result["content"]
+
+
 def test_uncertain_retry_safe_tool_backs_off() -> None:
     s = Scenario(tool("look", retry_safe=True))
     step = s.calls("look")

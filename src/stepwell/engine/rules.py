@@ -118,6 +118,21 @@ def report(
     return run.lease_id == lease_id
 
 
+def decide(
+    run: Run, step: Step, *, approve: bool, by: str, note: str | None, now: datetime
+) -> None:
+    """Record a person's approval or rejection."""
+    _require_open(run)
+    if step.status != StepStatus.AWAITING_APPROVAL:
+        raise ConflictError("this action is not waiting for approval")
+    step.decided_by, step.decision_note = by, note
+    if approve:
+        step.status = StepStatus.READY
+    else:
+        step.status, step.settled_at = StepStatus.REJECTED, now
+    _wake(run, now)
+
+
 def conversation(run: Run, steps: Sequence[Step]) -> list[dict[str, Any]]:
     """The model's messages so far.
 
@@ -232,3 +247,8 @@ def _finish(
 def _wake(run: Run, now: datetime) -> None:
     if run.status == RunStatus.WAITING:
         run.status, run.available_at = RunStatus.QUEUED, now
+
+
+def _require_open(run: Run) -> None:
+    if run.status in FINAL:
+        raise ConflictError(f"this run is already {run.status}")
