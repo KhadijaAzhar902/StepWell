@@ -29,6 +29,12 @@ class Outcome(StrEnum):
     UNCERTAIN = "uncertain"  # an error left the result in doubt
 
 
+class Resolution(StrEnum):
+    HAPPENED = "happened"
+    RETRY = "retry"
+    GIVE_UP = "give_up"
+
+
 def advance(run: Run, steps: list[Step], agent: Agent, now: datetime) -> Step | None:
     """Start and return the next step, or return None if the run must stop.
 
@@ -130,6 +136,33 @@ def decide(
         step.status = StepStatus.READY
     else:
         step.status, step.settled_at = StepStatus.REJECTED, now
+    _wake(run, now)
+
+
+def resolve(
+    run: Run,
+    step: Step,
+    resolution: Resolution,
+    *,
+    by: str,
+    note: str | None,
+    content: str | None,
+    now: datetime,
+) -> None:
+    """Record what a person found out about an action that was in doubt."""
+    _require_open(run)
+    if step.status != StepStatus.UNKNOWN:
+        raise ConflictError("this action is not in doubt")
+    step.decided_by, step.decision_note = by, note
+    match resolution:
+        case Resolution.HAPPENED:
+            step.status, step.settled_at = StepStatus.SUCCEEDED, now
+            step.output = {"content": content or "The action was confirmed to have completed."}
+        case Resolution.RETRY:
+            step.status, step.attempt = StepStatus.READY, 0
+        case Resolution.GIVE_UP:
+            step.status, step.settled_at = StepStatus.FAILED, now
+            step.error = content or "A person reviewed this action and stopped it."
     _wake(run, now)
 
 

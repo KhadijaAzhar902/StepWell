@@ -8,7 +8,7 @@ import pytest
 
 from stepwell.engine import rules
 from stepwell.engine.models import Agent, Run, RunStatus, Step, StepStatus
-from stepwell.engine.rules import ConflictError, Outcome
+from stepwell.engine.rules import ConflictError, Outcome, Resolution
 
 NOW = datetime(2030, 1, 1, tzinfo=UTC)
 
@@ -121,6 +121,26 @@ def test_result_from_a_replaced_attempt_is_refused() -> None:
     s.claim()
     with pytest.raises(ConflictError):
         rules.report(s.run, step, s.agent, old, Outcome.SUCCEEDED, NOW, output={"content": "x"})
+
+
+@pytest.mark.parametrize(
+    ("resolution", "status"),
+    [
+        (Resolution.HAPPENED, StepStatus.SUCCEEDED),
+        (Resolution.RETRY, StepStatus.READY),
+        (Resolution.GIVE_UP, StepStatus.FAILED),
+    ],
+)
+def test_a_person_settles_the_doubt(resolution: Resolution, status: StepStatus) -> None:
+    s = Scenario(tool("refund"))
+    step = s.calls("refund")
+    assert step is not None
+    s.claim()
+    rules.resolve(s.run, step, resolution, by="sam", note=None, content=None, now=NOW)
+    assert (step.status, s.run.status) == (status, RunStatus.QUEUED)
+    following = s.claim()
+    assert following is not None
+    assert (following is step) == (resolution == Resolution.RETRY)
 
 
 def test_approval_is_required_before_starting() -> None:
