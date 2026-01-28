@@ -212,3 +212,12 @@ def test_invented_tool_is_reported_to_the_model() -> None:
     s = Scenario()
     following = s.calls("made_up")
     assert following is not None and following.kind == "model"
+
+
+def test_cancelled_run_still_records_the_action_in_progress() -> None:
+    s = Scenario(tool("refund"))
+    step = s.calls("refund")
+    assert step is not None
+    rules.cancel(s.run, NOW)
+    assert not s.report(step, output={"content": "refunded"})
+    assert (step.status, s.run.status) == (StepStatus.SUCCEEDED, RunStatus.CANCELLED)

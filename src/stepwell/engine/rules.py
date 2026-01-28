@@ -166,6 +166,12 @@ def resolve(
     _wake(run, now)
 
 
+def cancel(run: Run, now: datetime) -> None:
+    """Stop a run. An action already in progress may still finish and report."""
+    _require_open(run)
+    _finish(run, RunStatus.CANCELLED, now)
+
+
 def conversation(run: Run, steps: Sequence[Step]) -> list[dict[str, Any]]:
     """The model's messages so far.
 
