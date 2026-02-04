@@ -3,6 +3,9 @@
 import uuid
 from typing import Any
 
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from stepwell import database
 from stepwell.engine.service import Engine
 
 
@@ -20,3 +23,12 @@ async def register(engine: Engine, team: uuid.UUID, *tools: dict[str, Any]) -> u
 async def test_registering_twice_keeps_one_version(engine: Engine, team: uuid.UUID) -> None:
     assert await register(engine, team, tool("a")) == await register(engine, team, tool("a"))
     assert await register(engine, team, tool("a")) != await register(engine, team, tool("b"))
+
+
+async def test_migrations_match_the_models(db: AsyncEngine) -> None:
+    from alembic import command
+
+    async with db.begin() as c:
+        await c.run_sync(lambda s: command.check(database.alembic_config(s)))
+        await c.run_sync(lambda s: command.downgrade(database.alembic_config(s), "base"))
+        await c.run_sync(lambda s: command.upgrade(database.alembic_config(s), "head"))
