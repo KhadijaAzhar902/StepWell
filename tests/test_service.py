@@ -1,11 +1,14 @@
 """The engine against a real PostgreSQL."""
 
+import asyncio
 import uuid
 from typing import Any
 
+import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from stepwell import database
+from stepwell.engine.rules import ConflictError
 from stepwell.engine.service import Engine
 
 
@@ -23,6 +26,16 @@ async def register(engine: Engine, team: uuid.UUID, *tools: dict[str, Any]) -> u
 async def test_registering_twice_keeps_one_version(engine: Engine, team: uuid.UUID) -> None:
     assert await register(engine, team, tool("a")) == await register(engine, team, tool("a"))
     assert await register(engine, team, tool("a")) != await register(engine, team, tool("b"))
+
+
+async def test_request_key_creates_one_run(engine: Engine, team: uuid.UUID) -> None:
+    agent = await register(engine, team)
+    runs = await asyncio.gather(
+        *(engine.create_run(team, agent_id=agent, input="x", request_key="k") for _ in range(8))
+    )
+    assert len({r.id for r in runs}) == 1
+    with pytest.raises(ConflictError):
+        await engine.create_run(team, agent_id=agent, input="other", request_key="k")
 
 
 async def test_migrations_match_the_models(db: AsyncEngine) -> None:
