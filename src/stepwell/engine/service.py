@@ -3,6 +3,8 @@
 import hashlib
 import json
 import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -11,13 +13,23 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from . import rules
-from .models import Agent, Run, RunStatus
+from .models import Agent, Run, RunStatus, Step, StepKind
 
 LEASE = timedelta(seconds=60)
 
 
 class NotFoundError(Exception):
     """It does not exist, or belongs to another team."""
+
+
+@dataclass(frozen=True)
+class Work:
+    """One step for a worker to carry out."""
+
+    run: Run
+    agent: Agent
+    step: Step
+    messages: list[dict[str, Any]] | None  # only for model calls
 
 
 class Engine:
@@ -93,7 +105,45 @@ class Engine:
                 raise rules.ConflictError("this request key was used for a different run")
             return run
 
+    async def claim(self, team_id: uuid.UUID, agent_ids: Sequence[uuid.UUID]) -> Work | None:
+        """Give a worker the next step of the run that has waited longest."""
+        while True:
+            async with self._sessions.begin() as db:
+                now = await _now(db)
+                run = await db.scalar(
+                    select(Run)
+                    .where(
+                        Run.team_id == team_id,
+                        Run.agent_id.in_(agent_ids),
+                        Run.status.in_([RunStatus.QUEUED, RunStatus.RUNNING]),
+                        Run.available_at <= now,
+                    )
+                    .order_by(Run.available_at, Run.id)
+                    .limit(1)
+                    .with_for_update(skip_locked=True)
+                )
+                if run is None:
+                    return None
+                agent, steps = await _load(db, run)
+                rules.recover(steps, agent, now)
+                run.status, run.lease_id = RunStatus.RUNNING, uuid.uuid7()
+                work = _advance(db, run, agent, steps, now)
+                if work is not None:
+                    return work
             # That run finished or needs a person, so look for another.
+
+
+def _advance(
+    db: AsyncSession, run: Run, agent: Agent, steps: list[Step], now: datetime
+) -> Work | None:
+    known = len(steps)
+    step = rules.advance(run, steps, agent, now)
+    db.add_all(steps[known:])
+    if step is None:
+        return None
+    run.available_at = now + LEASE
+    messages = rules.conversation(run, steps) if step.kind == StepKind.MODEL else None
+    return Work(run, agent, step, messages)
 
 
 async def _now(db: AsyncSession) -> datetime:
@@ -101,3 +151,11 @@ async def _now(db: AsyncSession) -> datetime:
     now = await db.scalar(select(func.clock_timestamp()))
     assert isinstance(now, datetime)  # noqa: S101
     return now
+
+
+async def _steps(db: AsyncSession, run: Run) -> list[Step]:
+    return list(await db.scalars(select(Step).where(Step.run_id == run.id).order_by(Step.seq)))
+
+
+async def _load(db: AsyncSession, run: Run) -> tuple[Agent, list[Step]]:
+    return await db.get_one(Agent, run.agent_id), await _steps(db, run)

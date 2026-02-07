@@ -38,6 +38,15 @@ async def test_request_key_creates_one_run(engine: Engine, team: uuid.UUID) -> N
         await engine.create_run(team, agent_id=agent, input="other", request_key="k")
 
 
+async def test_each_run_goes_to_one_worker(engine: Engine, team: uuid.UUID) -> None:
+    agent = await register(engine, team)
+    for i in range(12):
+        await engine.create_run(team, agent_id=agent, input=str(i))
+    claimed = await asyncio.gather(*(engine.claim(team, [agent]) for _ in range(16)))
+    ids = [w.run.id for w in claimed if w]
+    assert len(ids) == len(set(ids)) == 12
+
+
 async def test_migrations_match_the_models(db: AsyncEngine) -> None:
     from alembic import command
 
