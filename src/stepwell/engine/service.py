@@ -156,6 +156,15 @@ class Engine:
             step.output_tokens += output_tokens
             return _advance(db, run, agent, steps, now) if carry_on else None
 
+    async def heartbeat(self, team_id: uuid.UUID, run_id: uuid.UUID, lease_id: uuid.UUID) -> bool:
+        """Keep a lease alive. False means the worker must stop."""
+        async with self._sessions.begin() as db:
+            run = await _lock_run(db, team_id, run_id)
+            if run.lease_id != lease_id:
+                return False
+            run.available_at = await _now(db) + LEASE
+            return True
+
 
 def _advance(
     db: AsyncSession, run: Run, agent: Agent, steps: list[Step], now: datetime
