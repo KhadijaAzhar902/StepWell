@@ -132,6 +132,30 @@ class Engine:
                     return work
             # That run finished or needs a person, so look for another.
 
+    async def report(
+        self,
+        team_id: uuid.UUID,
+        step_id: uuid.UUID,
+        lease_id: uuid.UUID,
+        outcome: rules.Outcome,
+        *,
+        output: dict[str, Any] | None = None,
+        error: str | None = None,
+        input_tokens: int = 0,
+        output_tokens: int = 0,
+    ) -> Work | None:
+        """Record a result and, if the worker still holds the run, give it more."""
+        async with self._sessions.begin() as db:
+            run, step = await _lock_step(db, team_id, step_id)
+            now = await _now(db)
+            agent, steps = await _load(db, run)
+            carry_on = rules.report(
+                run, step, agent, lease_id, outcome, now, output=output, error=error
+            )
+            step.input_tokens += input_tokens
+            step.output_tokens += output_tokens
+            return _advance(db, run, agent, steps, now) if carry_on else None
+
 
 def _advance(
     db: AsyncSession, run: Run, agent: Agent, steps: list[Step], now: datetime
@@ -159,3 +183,21 @@ async def _steps(db: AsyncSession, run: Run) -> list[Step]:
 
 async def _load(db: AsyncSession, run: Run) -> tuple[Agent, list[Step]]:
     return await db.get_one(Agent, run.agent_id), await _steps(db, run)
+
+
+async def _lock_run(db: AsyncSession, team_id: uuid.UUID, run_id: uuid.UUID) -> Run:
+    run = await db.scalar(
+        select(Run).where(Run.id == run_id, Run.team_id == team_id).with_for_update()
+    )
+    if run is None:
+        raise NotFoundError
+    return run
+
+
+async def _lock_step(db: AsyncSession, team_id: uuid.UUID, step_id: uuid.UUID) -> tuple[Run, Step]:
+    """Lock the run, which guards all of its steps, then read the step."""
+    run_id = await db.scalar(select(Step.run_id).where(Step.id == step_id))
+    if run_id is None:
+        raise NotFoundError
+    run = await _lock_run(db, team_id, run_id)
+    return run, await db.get_one(Step, step_id)
