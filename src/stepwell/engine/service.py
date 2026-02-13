@@ -165,6 +165,29 @@ class Engine:
             run.available_at = await _now(db) + LEASE
             return True
 
+    async def cancel(self, team_id: uuid.UUID, run_id: uuid.UUID) -> Run:
+        async with self._sessions.begin() as db:
+            run = await _lock_run(db, team_id, run_id)
+            rules.cancel(run, await _now(db))
+            return run
+
+    async def get_run(self, team_id: uuid.UUID, run_id: uuid.UUID) -> tuple[Run, list[Step]]:
+        async with self._sessions() as db:
+            run = await db.get(Run, run_id)
+            if run is None or run.team_id != team_id:
+                raise NotFoundError
+            return run, await _steps(db, run)
+
+    async def list_runs(
+        self, team_id: uuid.UUID, *, limit: int, before: uuid.UUID | None = None
+    ) -> list[Run]:
+        """Newest first. Pass the last id seen to get the next page."""
+        query = select(Run).where(Run.team_id == team_id).order_by(Run.id.desc()).limit(limit)
+        if before is not None:
+            query = query.where(Run.id < before)
+        async with self._sessions() as db:
+            return list(await db.scalars(query))
+
 
 def _advance(
     db: AsyncSession, run: Run, agent: Agent, steps: list[Step], now: datetime
