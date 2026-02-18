@@ -1,7 +1,9 @@
 """The engine against a real PostgreSQL."""
 
 import asyncio
+import random
 import uuid
+from collections import Counter
 from typing import Any
 
 import pytest
@@ -9,8 +11,8 @@ from sqlalchemy import text, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from stepwell import database
-from stepwell.engine.models import Run, StepStatus
-from stepwell.engine.rules import ConflictError, Outcome
+from stepwell.engine.models import Run, RunStatus, Step, StepStatus
+from stepwell.engine.rules import ConflictError, Outcome, Resolution
 from stepwell.engine.service import Engine, NotFoundError, Work
 
 
@@ -113,6 +115,75 @@ async def test_inbox_lists_approvals_and_doubts(
     assert await engine.claim(team, [agent]) is None
     [(step, _)] = await engine.inbox(team)
     assert step.status == StepStatus.UNKNOWN
+
+
+@pytest.mark.parametrize("seed", range(4))
+async def test_random_crashes_never_repeat_a_risky_action(
+    engine: Engine,
+    team: uuid.UUID,
+    db: AsyncEngine,
+    seed: int,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Workers vanish at random moments while a person sorts out the doubts.
+
+    ``world`` counts what really happened outside. The person looks there before
+    answering, as a support agent would check the payment provider.
+    """
+    # By chance, one model call can meet more crashes than are allowed in real life.
+    monkeypatch.setattr("stepwell.engine.rules.MAX_ATTEMPTS", 100)
+    rng = random.Random(seed)  # noqa: S311
+    agent = await register(engine, team, tool("refund"), tool("look", retry_safe=True))
+    for i in range(6):
+        await engine.create_run(team, agent_id=agent, input=str(i))
+    world: Counter[uuid.UUID] = Counter()
+    crashes = 0
+
+    async def worker() -> None:
+        nonlocal crashes
+        work = await engine.claim(team, [agent])
+        while work is not None:
+            if rng.random() < 0.15:
+                crashes += 1
+                return  # before acting
+            if work.messages is not None:
+                turns = sum(m["role"] == "assistant" for m in work.messages)
+                names = ["look", "refund"] if turns < 3 else []
+                content = [
+                    {"type": "tool_use", "id": uuid.uuid4().hex, "name": n, "input": {}}
+                    for n in names
+                ]
+                reason = "tool_use" if names else "end_turn"
+                output: dict[str, Any] = {"stop_reason": reason, "content": content}
+            else:
+                world[work.step.id] += 1
+                output = {"content": "ok"}
+            if rng.random() < 0.15:
+                crashes += 1
+                return  # after acting, before reporting
+            work = await engine.report(
+                team, work.step.id, lease(work), Outcome.SUCCEEDED, output=output
+            )
+
+    for _ in range(300):
+        await asyncio.gather(*(worker() for _ in range(3)))
+        for step, _run in await engine.inbox(team):
+            happened = world[step.id] > 0
+            answer = Resolution.HAPPENED if happened else Resolution.RETRY
+            await engine.resolve(team, step.id, answer, by="sam", note=None, content=None)
+        runs = await engine.list_runs(team, limit=50)
+        if all(r.status == RunStatus.COMPLETED for r in runs):
+            break
+        await expire_leases(db)
+    assert [(r.status, r.error) for r in runs] == [(RunStatus.COMPLETED, None)] * 6
+    assert crashes > 5, "the test must actually crash workers"
+
+    steps: list[Step] = []
+    for run in runs:
+        steps += (await engine.get_run(team, run.id))[1]
+    refunds = [s for s in steps if s.name == "refund"]
+    assert len(refunds) == 18
+    assert all(world[s.id] == 1 for s in refunds)
 
 
 async def test_migrations_match_the_models(db: AsyncEngine) -> None:
