@@ -8,12 +8,12 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from . import rules
-from .models import Agent, Run, RunStatus, Step, StepKind
+from .models import FINAL, Agent, Run, RunStatus, Step, StepKind, StepStatus
 
 LEASE = timedelta(seconds=60)
 
@@ -165,6 +165,30 @@ class Engine:
             run.available_at = await _now(db) + LEASE
             return True
 
+    async def decide(
+        self, team_id: uuid.UUID, step_id: uuid.UUID, *, approve: bool, by: str, note: str | None
+    ) -> Step:
+        async with self._sessions.begin() as db:
+            run, step = await _lock_step(db, team_id, step_id)
+            rules.decide(run, step, approve=approve, by=by, note=note, now=await _now(db))
+            return step
+
+    async def resolve(
+        self,
+        team_id: uuid.UUID,
+        step_id: uuid.UUID,
+        resolution: rules.Resolution,
+        *,
+        by: str,
+        note: str | None,
+        content: str | None,
+    ) -> Step:
+        async with self._sessions.begin() as db:
+            run, step = await _lock_step(db, team_id, step_id)
+            now = await _now(db)
+            rules.resolve(run, step, resolution, by=by, note=note, content=content, now=now)
+            return step
+
     async def cancel(self, team_id: uuid.UUID, run_id: uuid.UUID) -> Run:
         async with self._sessions.begin() as db:
             run = await _lock_run(db, team_id, run_id)
@@ -187,6 +211,25 @@ class Engine:
             query = query.where(Run.id < before)
         async with self._sessions() as db:
             return list(await db.scalars(query))
+
+    async def inbox(self, team_id: uuid.UUID) -> list[tuple[Step, Run]]:
+        """Actions that need a person, longest waiting first."""
+        async with self._sessions() as db:
+            rows = await db.execute(
+                select(Step, Run)
+                .join(Run, Run.id == Step.run_id)
+                .where(
+                    Run.team_id == team_id,
+                    Run.status.not_in(FINAL),
+                    or_(
+                        Step.status == StepStatus.AWAITING_APPROVAL,
+                        Step.status == StepStatus.UNKNOWN,
+                    ),
+                )
+                .order_by(Step.id)
+                .limit(200)
+            )
+            return [(step, run) for step, run in rows]
 
 
 def _advance(

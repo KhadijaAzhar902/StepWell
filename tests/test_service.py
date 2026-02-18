@@ -9,9 +9,9 @@ from sqlalchemy import text, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from stepwell import database
-from stepwell.engine.models import Run
-from stepwell.engine.rules import ConflictError
-from stepwell.engine.service import Engine, Work
+from stepwell.engine.models import Run, StepStatus
+from stepwell.engine.rules import ConflictError, Outcome
+from stepwell.engine.service import Engine, NotFoundError, Work
 
 
 def tool(name: str, *, needs_approval: bool = False, retry_safe: bool = False) -> dict[str, Any]:
@@ -59,6 +59,26 @@ async def test_each_run_goes_to_one_worker(engine: Engine, team: uuid.UUID) -> N
     assert len(ids) == len(set(ids)) == 12
 
 
+async def test_teams_cannot_see_each_other(engine: Engine, team: uuid.UUID) -> None:
+    agent = await register(engine, team)
+    run = await engine.create_run(team, agent_id=agent, input="x")
+    work = await engine.claim(team, [agent])
+    assert work is not None
+    other = uuid.uuid7()
+    assert await engine.claim(other, [agent]) is None
+    assert await engine.list_runs(other, limit=10) == []
+    for attempt in (
+        engine.get_run(other, run.id),
+        engine.cancel(other, run.id),
+        engine.create_run(other, agent_id=agent, input="x"),
+        engine.heartbeat(other, run.id, lease(work)),
+        engine.report(other, work.step.id, lease(work), Outcome.FAILED),
+        engine.decide(other, work.step.id, approve=True, by="x", note=None),
+    ):
+        with pytest.raises(NotFoundError):
+            await attempt
+
+
 async def test_heartbeat_stops_after_the_lease_is_lost(
     engine: Engine, team: uuid.UUID, db: AsyncEngine
 ) -> None:
@@ -70,6 +90,29 @@ async def test_heartbeat_stops_after_the_lease_is_lost(
     await expire_leases(db)
     assert await engine.claim(team, [agent]) is not None
     assert not await engine.heartbeat(team, run.id, lease(work))
+
+
+async def test_inbox_lists_approvals_and_doubts(
+    engine: Engine, team: uuid.UUID, db: AsyncEngine
+) -> None:
+    agent = await register(engine, team, tool("refund", needs_approval=True))
+    await engine.create_run(team, agent_id=agent, input="x")
+    work = await engine.claim(team, [agent])
+    assert work is not None
+    call = {"type": "tool_use", "id": "t1", "name": "refund", "input": {"amount": 5}}
+    output = {"stop_reason": "tool_use", "content": [call]}
+    args = (team, work.step.id, lease(work), Outcome.SUCCEEDED)
+    assert await engine.report(*args, output=output, input_tokens=9) is None
+
+    [(step, _)] = await engine.inbox(team)
+    assert step.status == StepStatus.AWAITING_APPROVAL and step.input == {"amount": 5}
+    await engine.decide(team, step.id, approve=True, by="sam", note=None)
+    assert await engine.inbox(team) == []
+    assert await engine.claim(team, [agent]) is not None
+    await expire_leases(db)
+    assert await engine.claim(team, [agent]) is None
+    [(step, _)] = await engine.inbox(team)
+    assert step.status == StepStatus.UNKNOWN
 
 
 async def test_migrations_match_the_models(db: AsyncEngine) -> None:
