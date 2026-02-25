@@ -105,8 +105,20 @@ class Engine:
                 raise rules.ConflictError("this request key was used for a different run")
             return run
 
-    async def claim(self, team_id: uuid.UUID, agent_ids: Sequence[uuid.UUID]) -> Work | None:
-        """Give a worker the next step of the run that has waited longest."""
+    async def claim(
+        self, team_id: uuid.UUID, agent_ids: Sequence[uuid.UUID], lease_id: uuid.UUID
+    ) -> Work | None:
+        """Give a worker the next step of the run that has waited longest.
+
+        The worker chooses the lease id. If the reply is lost, asking again with
+        the same id returns the same step instead of leaving it in doubt.
+        """
+        async with self._sessions() as db:
+            held = await db.scalar(
+                select(Run).where(Run.team_id == team_id, Run.lease_id == lease_id)
+            )
+            if held is not None:
+                return await _current(db, held, lease_id)
         while True:
             async with self._sessions.begin() as db:
                 now = await _now(db)
@@ -126,7 +138,7 @@ class Engine:
                     return None
                 agent, steps = await _load(db, run)
                 rules.recover(steps, agent, now)
-                run.status, run.lease_id = RunStatus.RUNNING, uuid.uuid7()
+                run.status, run.lease_id = RunStatus.RUNNING, lease_id
                 work = _advance(db, run, agent, steps, now)
                 if work is not None:
                     return work
@@ -243,6 +255,16 @@ def _advance(
     run.available_at = now + LEASE
     messages = rules.conversation(run, steps) if step.kind == StepKind.MODEL else None
     return Work(run, agent, step, messages)
+
+
+async def _current(db: AsyncSession, run: Run, lease_id: uuid.UUID) -> Work | None:
+    """The step this lease is already carrying out."""
+    agent, steps = await _load(db, run)
+    for step in steps:
+        if step.status == StepStatus.STARTED and step.lease_id == lease_id == run.lease_id:
+            messages = rules.conversation(run, steps) if step.kind == StepKind.MODEL else None
+            return Work(run, agent, step, messages)
+    return None
 
 
 async def _now(db: AsyncSession) -> datetime:

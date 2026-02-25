@@ -111,6 +111,7 @@ class Run(Base):
             postgresql_where=text("status IN ('queued', 'running')"),
         ),
         Index("runs_recent", "team_id", "id"),
+        Index("runs_lease", "lease_id", unique=True),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)

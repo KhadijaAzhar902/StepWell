@@ -56,7 +56,7 @@ async def test_each_run_goes_to_one_worker(engine: Engine, team: uuid.UUID) -> N
     agent = await register(engine, team)
     for i in range(12):
         await engine.create_run(team, agent_id=agent, input=str(i))
-    claimed = await asyncio.gather(*(engine.claim(team, [agent]) for _ in range(16)))
+    claimed = await asyncio.gather(*(engine.claim(team, [agent], uuid.uuid7()) for _ in range(16)))
     ids = [w.run.id for w in claimed if w]
     assert len(ids) == len(set(ids)) == 12
 
@@ -64,10 +64,10 @@ async def test_each_run_goes_to_one_worker(engine: Engine, team: uuid.UUID) -> N
 async def test_teams_cannot_see_each_other(engine: Engine, team: uuid.UUID) -> None:
     agent = await register(engine, team)
     run = await engine.create_run(team, agent_id=agent, input="x")
-    work = await engine.claim(team, [agent])
+    work = await engine.claim(team, [agent], uuid.uuid7())
     assert work is not None
     other = uuid.uuid7()
-    assert await engine.claim(other, [agent]) is None
+    assert await engine.claim(other, [agent], uuid.uuid7()) is None
     assert await engine.list_runs(other, limit=10) == []
     for attempt in (
         engine.get_run(other, run.id),
@@ -86,11 +86,11 @@ async def test_heartbeat_stops_after_the_lease_is_lost(
 ) -> None:
     agent = await register(engine, team)
     run = await engine.create_run(team, agent_id=agent, input="x")
-    work = await engine.claim(team, [agent])
+    work = await engine.claim(team, [agent], uuid.uuid7())
     assert work is not None and await engine.heartbeat(team, run.id, lease(work))
-    assert await engine.claim(team, [agent]) is None, "a live lease is respected"
+    assert await engine.claim(team, [agent], uuid.uuid7()) is None, "a live lease is respected"
     await expire_leases(db)
-    assert await engine.claim(team, [agent]) is not None
+    assert await engine.claim(team, [agent], uuid.uuid7()) is not None
     assert not await engine.heartbeat(team, run.id, lease(work))
 
 
@@ -99,7 +99,7 @@ async def test_inbox_lists_approvals_and_doubts(
 ) -> None:
     agent = await register(engine, team, tool("refund", needs_approval=True))
     await engine.create_run(team, agent_id=agent, input="x")
-    work = await engine.claim(team, [agent])
+    work = await engine.claim(team, [agent], uuid.uuid7())
     assert work is not None
     call = {"type": "tool_use", "id": "t1", "name": "refund", "input": {"amount": 5}}
     output = {"stop_reason": "tool_use", "content": [call]}
@@ -110,9 +110,9 @@ async def test_inbox_lists_approvals_and_doubts(
     assert step.status == StepStatus.AWAITING_APPROVAL and step.input == {"amount": 5}
     await engine.decide(team, step.id, approve=True, by="sam", note=None)
     assert await engine.inbox(team) == []
-    assert await engine.claim(team, [agent]) is not None
+    assert await engine.claim(team, [agent], uuid.uuid7()) is not None
     await expire_leases(db)
-    assert await engine.claim(team, [agent]) is None
+    assert await engine.claim(team, [agent], uuid.uuid7()) is None
     [(step, _)] = await engine.inbox(team)
     assert step.status == StepStatus.UNKNOWN
 
@@ -141,7 +141,7 @@ async def test_random_crashes_never_repeat_a_risky_action(
 
     async def worker() -> None:
         nonlocal crashes
-        work = await engine.claim(team, [agent])
+        work = await engine.claim(team, [agent], uuid.uuid7())
         while work is not None:
             if rng.random() < 0.15:
                 crashes += 1
