@@ -94,6 +94,37 @@ async def test_heartbeat_stops_after_the_lease_is_lost(
     assert not await engine.heartbeat(team, run.id, lease(work))
 
 
+async def test_lost_replies_do_not_lose_or_repeat_work(engine: Engine, team: uuid.UUID) -> None:
+    agent = await register(engine, team, tool("refund"))
+    await engine.create_run(team, agent_id=agent, input="x")
+    mine = uuid.uuid7()
+    first, again = [await engine.claim(team, [agent], mine) for _ in range(2)]
+    assert first is not None and again is not None
+    assert first.step.id == again.step.id and again.step.attempt == 1
+
+    call = {"type": "tool_use", "id": "t1", "name": "refund", "input": {}}
+    output = {"stop_reason": "tool_use", "content": [call]}
+    args = (team, first.step.id, mine, Outcome.SUCCEEDED)
+    a, b = [await engine.report(*args, output=output, input_tokens=5) for _ in range(2)]
+    assert a is not None and b is not None and a.step.id == b.step.id
+    assert (a.step.name, b.step.attempt) == ("refund", 1)
+    steps = (await engine.get_run(team, a.run.id))[1]
+    assert steps[0].input_tokens == 5, "usage is counted once"
+
+
+async def test_a_worker_can_hand_a_run_back(engine: Engine, team: uuid.UUID) -> None:
+    agent = await register(engine, team, tool("refund"))
+    await engine.create_run(team, agent_id=agent, input="x")
+    work = await engine.claim(team, [agent], uuid.uuid7())
+    assert work is not None
+    call = {"type": "tool_use", "id": "t1", "name": "refund", "input": {}}
+    output = {"stop_reason": "tool_use", "content": [call]}
+    args = (team, work.step.id, lease(work), Outcome.SUCCEEDED)
+    assert await engine.report(*args, output=output, more=False) is None
+    following = await engine.claim(team, [agent], uuid.uuid7())
+    assert following is not None and following.step.name == "refund"
+
+
 async def test_inbox_lists_approvals_and_doubts(
     engine: Engine, team: uuid.UUID, db: AsyncEngine
 ) -> None:

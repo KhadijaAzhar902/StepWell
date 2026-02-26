@@ -13,7 +13,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from . import rules
-from .models import FINAL, Agent, Run, RunStatus, Step, StepKind, StepStatus
+from .models import FINAL, SETTLED, Agent, Run, RunStatus, Step, StepKind, StepStatus
 
 LEASE = timedelta(seconds=60)
 
@@ -155,17 +155,27 @@ class Engine:
         error: str | None = None,
         input_tokens: int = 0,
         output_tokens: int = 0,
+        more: bool = True,
     ) -> Work | None:
-        """Record a result and, if the worker still holds the run, give it more."""
+        """Record a result and, if the worker still holds the run, give it more.
+
+        Repeating a report is harmless and returns the same next step. A worker
+        that is shutting down passes more=False to hand the run back.
+        """
         async with self._sessions.begin() as db:
             run, step = await _lock_step(db, team_id, step_id)
             now = await _now(db)
+            if step.status in SETTLED and step.lease_id == lease_id:
+                return await _current(db, run, lease_id)
             agent, steps = await _load(db, run)
             carry_on = rules.report(
                 run, step, agent, lease_id, outcome, now, output=output, error=error
             )
             step.input_tokens += input_tokens
             step.output_tokens += output_tokens
+            if carry_on and not more:
+                run.status, run.lease_id, run.available_at = RunStatus.QUEUED, None, now
+                return None
             return _advance(db, run, agent, steps, now) if carry_on else None
 
     async def heartbeat(self, team_id: uuid.UUID, run_id: uuid.UUID, lease_id: uuid.UUID) -> bool:
