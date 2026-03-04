@@ -63,6 +63,11 @@ def _one_of(column: str, values: type[enum.StrEnum]) -> CheckConstraint:
     return CheckConstraint(f"{column} IN ({allowed})", name=f"{column}_valid")
 
 
+class KeyScope(enum.StrEnum):
+    WORKER = "worker"  # carry out steps; can never approve them
+    MANAGE = "manage"  # start, inspect, approve and cancel runs
+
+
 class Team(Base):
     __tablename__ = "teams"
 
@@ -73,10 +78,12 @@ class Team(Base):
 
 class ApiKey(Base):
     __tablename__ = "api_keys"
+    __table_args__ = (_one_of("scope", KeyScope),)
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
     team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"))
     name: Mapped[str]
+    scope: Mapped[str]
     key_hash: Mapped[bytes] = mapped_column(LargeBinary, unique=True)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     revoked_at: Mapped[datetime | None]
