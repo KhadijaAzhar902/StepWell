@@ -1,15 +1,22 @@
 """Routes and access control."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from typing import Annotated
 
-from fastapi import FastAPI, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Path, Request, Response
 from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from .. import database, keys
+from ..engine.models import Agent, ApiKey, KeyScope
 from ..engine.rules import ConflictError
-from ..engine.service import NotFoundError
+from ..engine.service import Engine, NotFoundError
+from . import schemas as s
+
+_bearer = HTTPBearer(auto_error=False)
 
 
 def create_app(db: AsyncEngine) -> FastAPI:
@@ -19,6 +26,24 @@ def create_app(db: AsyncEngine) -> FastAPI:
         await db.dispose()
 
     app = FastAPI(title="Stepwell", lifespan=lifespan)
+    sessions = database.sessions(db)
+    engine = Engine(sessions)
+
+    def allow(scope: KeyScope) -> Callable[..., Awaitable[ApiKey]]:
+        async def check(
+            sent: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+        ) -> ApiKey:
+            key = await keys.find_key(sessions, sent.credentials) if sent else None
+            if key is None:
+                headers = {"WWW-Authenticate": "Bearer"}
+                raise HTTPException(401, "A valid API key is required.", headers)
+            if key.scope != scope:
+                raise HTTPException(403, f"This needs a key with the {scope} scope.")
+            return key
+
+        return check
+
+    Worker = Annotated[ApiKey, Depends(allow(KeyScope.WORKER))]  # noqa: N806
 
     @app.exception_handler(NotFoundError)
     async def not_found(_: Request, __: Exception) -> Response:
@@ -41,5 +66,11 @@ def create_app(db: AsyncEngine) -> FastAPI:
     # Managing runs
 
     # Carrying out steps
+
+    @app.put("/v1/agents/{name}", response_model=s.AgentOut)
+    async def register_agent(
+        name: Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,64}$")], body: s.AgentIn, key: Worker
+    ) -> Agent:
+        return await engine.register_agent(key.team_id, name=name, **body.model_dump())
 
     return app
