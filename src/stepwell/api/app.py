@@ -11,7 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from .. import database, keys
-from ..engine.models import Agent, ApiKey, KeyScope
+from ..engine.models import Agent, ApiKey, KeyScope, Run
 from ..engine.rules import ConflictError
 from ..engine.service import Engine, NotFoundError
 from . import schemas as s
@@ -44,6 +44,7 @@ def create_app(db: AsyncEngine) -> FastAPI:
         return check
 
     Worker = Annotated[ApiKey, Depends(allow(KeyScope.WORKER))]  # noqa: N806
+    Manager = Annotated[ApiKey, Depends(allow(KeyScope.MANAGE))]  # noqa: N806
 
     @app.exception_handler(NotFoundError)
     async def not_found(_: Request, __: Exception) -> Response:
@@ -64,6 +65,10 @@ def create_app(db: AsyncEngine) -> FastAPI:
             await c.execute(text("SELECT 1"))
 
     # Managing runs
+
+    @app.post("/v1/runs", status_code=201, response_model=s.RunOut)
+    async def create_run(body: s.RunIn, key: Manager) -> Run:
+        return await engine.create_run(key.team_id, **body.model_dump())
 
     # Carrying out steps
 

@@ -6,6 +6,8 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue
 
+from ..engine.models import RunStatus
+
 
 def _without_nul(value: str) -> str:
     # PostgreSQL text cannot hold NUL characters.
@@ -48,3 +50,20 @@ class AgentOut(Out):
     model: str
     max_turns: int
     created_at: datetime
+
+
+class RunIn(In):
+    agent_id: uuid.UUID
+    input: Annotated[Text, Field(min_length=1)]
+    request_key: Annotated[Note, Field(min_length=1, max_length=200)] | None = None
+
+
+class RunOut(Out):
+    id: uuid.UUID
+    agent_id: uuid.UUID
+    status: RunStatus
+    input: str
+    output: str | None
+    error: str | None
+    created_at: datetime
+    finished_at: datetime | None
