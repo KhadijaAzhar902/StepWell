@@ -1,10 +1,11 @@
 """Routes and access control."""
 
+import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Path, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import text
@@ -69,6 +70,18 @@ def create_app(db: AsyncEngine) -> FastAPI:
     @app.post("/v1/runs", status_code=201, response_model=s.RunOut)
     async def create_run(body: s.RunIn, key: Manager) -> Run:
         return await engine.create_run(key.team_id, **body.model_dump())
+
+    @app.get("/v1/runs", response_model=list[s.RunOut])
+    async def list_runs(
+        key: Manager,
+        limit: Annotated[int, Query(ge=1, le=100)] = 50,
+        before: uuid.UUID | None = None,
+    ) -> list[Run]:
+        return await engine.list_runs(key.team_id, limit=limit, before=before)
+
+    @app.get("/v1/runs/{run_id}")
+    async def get_run(run_id: uuid.UUID, key: Manager) -> s.RunDetail:
+        return s.RunDetail.of(*await engine.get_run(key.team_id, run_id))
 
     # Carrying out steps
 

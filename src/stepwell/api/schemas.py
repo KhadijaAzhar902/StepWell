@@ -2,11 +2,11 @@
 
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue
 
-from ..engine.models import RunStatus
+from ..engine.models import Run, RunStatus, Step, StepKind, StepStatus
 
 
 def _without_nul(value: str) -> str:
@@ -67,3 +67,32 @@ class RunOut(Out):
     error: str | None
     created_at: datetime
     finished_at: datetime | None
+
+
+class StepOut(Out):
+    id: uuid.UUID
+    run_id: uuid.UUID
+    seq: int
+    kind: StepKind
+    status: StepStatus
+    name: str
+    input: dict[str, Any] | None
+    output: dict[str, Any] | None
+    error: str | None
+    attempt: int
+    input_tokens: int
+    output_tokens: int
+    decided_by: str | None
+    decision_note: str | None
+    created_at: datetime
+    started_at: datetime | None
+    settled_at: datetime | None
+
+
+class RunDetail(RunOut):
+    steps: list[StepOut]
+
+    @classmethod
+    def of(cls, run: Run, steps: list[Step]) -> Self:
+        fields = RunOut.model_validate(run).model_dump()
+        return cls(**fields, steps=[StepOut.model_validate(s) for s in steps])
