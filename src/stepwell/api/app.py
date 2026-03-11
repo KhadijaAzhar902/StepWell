@@ -83,6 +83,10 @@ def create_app(db: AsyncEngine) -> FastAPI:
     async def get_run(run_id: uuid.UUID, key: Manager) -> s.RunDetail:
         return s.RunDetail.of(*await engine.get_run(key.team_id, run_id))
 
+    @app.post("/v1/runs/{run_id}/cancel", response_model=s.RunOut)
+    async def cancel_run(run_id: uuid.UUID, key: Manager) -> Run:
+        return await engine.cancel(key.team_id, run_id)
+
     # Carrying out steps
 
     @app.put("/v1/agents/{name}", response_model=s.AgentOut)
