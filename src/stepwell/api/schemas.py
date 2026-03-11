@@ -96,3 +96,8 @@ class RunDetail(RunOut):
     def of(cls, run: Run, steps: list[Step]) -> Self:
         fields = RunOut.model_validate(run).model_dump()
         return cls(**fields, steps=[StepOut.model_validate(s) for s in steps])
+
+
+class InboxItem(BaseModel):
+    step: StepOut
+    run: RunOut

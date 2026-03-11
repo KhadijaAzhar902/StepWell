@@ -87,6 +87,13 @@ def create_app(db: AsyncEngine) -> FastAPI:
     async def cancel_run(run_id: uuid.UUID, key: Manager) -> Run:
         return await engine.cancel(key.team_id, run_id)
 
+    @app.get("/v1/inbox")
+    async def inbox(key: Manager) -> list[s.InboxItem]:
+        return [
+            s.InboxItem(step=s.StepOut.model_validate(step), run=s.RunOut.model_validate(run))
+            for step, run in await engine.inbox(key.team_id)
+        ]
+
     # Carrying out steps
 
     @app.put("/v1/agents/{name}", response_model=s.AgentOut)
