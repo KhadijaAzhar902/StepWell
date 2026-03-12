@@ -101,3 +101,8 @@ class RunDetail(RunOut):
 class InboxItem(BaseModel):
     step: StepOut
     run: RunOut
+
+
+class DecisionIn(In):
+    approve: bool
+    note: Note | None = None

@@ -12,7 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from .. import database, keys
-from ..engine.models import Agent, ApiKey, KeyScope, Run
+from ..engine.models import Agent, ApiKey, KeyScope, Run, Step
 from ..engine.rules import ConflictError
 from ..engine.service import Engine, NotFoundError
 from . import schemas as s
@@ -93,6 +93,10 @@ def create_app(db: AsyncEngine) -> FastAPI:
             s.InboxItem(step=s.StepOut.model_validate(step), run=s.RunOut.model_validate(run))
             for step, run in await engine.inbox(key.team_id)
         ]
+
+    @app.post("/v1/steps/{step_id}/decision", response_model=s.StepOut)
+    async def decide(step_id: uuid.UUID, body: s.DecisionIn, key: Manager) -> Step:
+        return await engine.decide(key.team_id, step_id, by=key.name, **body.model_dump())
 
     # Carrying out steps
 
