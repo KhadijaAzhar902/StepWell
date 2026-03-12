@@ -98,6 +98,10 @@ def create_app(db: AsyncEngine) -> FastAPI:
     async def decide(step_id: uuid.UUID, body: s.DecisionIn, key: Manager) -> Step:
         return await engine.decide(key.team_id, step_id, by=key.name, **body.model_dump())
 
+    @app.post("/v1/steps/{step_id}/resolution", response_model=s.StepOut)
+    async def resolve(step_id: uuid.UUID, body: s.ResolutionIn, key: Manager) -> Step:
+        return await engine.resolve(key.team_id, step_id, by=key.name, **body.model_dump())
+
     # Carrying out steps
 
     @app.put("/v1/agents/{name}", response_model=s.AgentOut)

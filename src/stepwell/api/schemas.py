@@ -7,6 +7,7 @@ from typing import Annotated, Any, Self
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue
 
 from ..engine.models import Run, RunStatus, Step, StepKind, StepStatus
+from ..engine.rules import Resolution
 
 
 def _without_nul(value: str) -> str:
@@ -105,4 +106,10 @@ class InboxItem(BaseModel):
 
 class DecisionIn(In):
     approve: bool
+    note: Note | None = None
+
+
+class ResolutionIn(In):
+    resolution: Resolution
+    content: Text | None = None
     note: Note | None = None
