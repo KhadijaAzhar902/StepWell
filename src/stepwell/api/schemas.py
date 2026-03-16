@@ -8,6 +8,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue
 
 from ..engine.models import Run, RunStatus, Step, StepKind, StepStatus
 from ..engine.rules import Resolution
+from ..engine.service import Work
 
 
 def _without_nul(value: str) -> str:
@@ -113,3 +114,35 @@ class ResolutionIn(In):
     resolution: Resolution
     content: Text | None = None
     note: Note | None = None
+
+
+class ClaimIn(In):
+    lease_id: uuid.UUID
+    agent_ids: Annotated[list[uuid.UUID], Field(min_length=1, max_length=100)]
+
+
+class WorkOut(BaseModel):
+    run_id: uuid.UUID
+    step_id: uuid.UUID
+    agent_id: uuid.UUID
+    kind: StepKind
+    name: str
+    attempt: int
+    input: dict[str, Any] | None
+    # For model calls:
+    messages: list[dict[str, Any]] | None
+
+    @classmethod
+    def of(cls, work: Work | None) -> Self | None:
+        if work is None:
+            return None
+        return cls(
+            run_id=work.run.id,
+            step_id=work.step.id,
+            agent_id=work.agent.id,
+            kind=StepKind(work.step.kind),
+            name=work.step.name,
+            attempt=work.step.attempt,
+            input=work.step.input,
+            messages=work.messages,
+        )

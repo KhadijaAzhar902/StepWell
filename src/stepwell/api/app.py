@@ -110,4 +110,8 @@ def create_app(db: AsyncEngine) -> FastAPI:
     ) -> Agent:
         return await engine.register_agent(key.team_id, name=name, **body.model_dump())
 
+    @app.post("/v1/worker/claim")
+    async def claim(body: s.ClaimIn, key: Worker) -> s.WorkOut | None:
+        return s.WorkOut.of(await engine.claim(key.team_id, body.agent_ids, body.lease_id))
+
     return app
