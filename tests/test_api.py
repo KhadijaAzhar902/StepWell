@@ -78,6 +78,28 @@ async def test_one_run_from_start_to_finish(api: Api) -> None:
     assert [x["kind"] for x in detail["steps"]] == ["model", "tool", "model"]
 
 
+async def test_keys_are_checked(api: Api, db: AsyncEngine) -> None:
+    assert (await api.http.get("/v1/runs")).status_code == 401
+    api.keys["wrong"] = "sw_manage_nope"
+    assert (await api("wrong", "GET", "/v1/runs")).status_code == 401
+    assert (await api("worker", "GET", "/v1/runs")).status_code == 403
+    assert (await api("manage", "PUT", "/v1/agents/a", **AGENT)).status_code == 403
+
+
+async def test_bad_input_is_refused(api: Api) -> None:
+    missing = uuid.uuid7()
+    for expected, path, body in (
+        (404, "/v1/runs", {"agent_id": str(missing), "input": "x"}),
+        (422, "/v1/runs", {"agent_id": str(missing), "input": ""}),
+        (422, "/v1/runs", {"agent_id": str(missing), "input": "a\x00b"}),
+        (422, "/v1/runs", {"agent_id": str(missing), "input": "x", "typo": 1}),
+        (404, f"/v1/steps/{missing}/decision", {"approve": True}),
+        (422, f"/v1/steps/{missing}/resolution", {"resolution": "maybe"}),
+    ):
+        r = await api("manage", "POST", path, **body)
+        assert r.status_code == expected, (path, body, r.text)
+
+
 async def test_health(api: Api) -> None:
     for path in ("/healthz", "/readyz"):
         assert (await api.http.get(path)).status_code == 204
