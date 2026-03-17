@@ -11,6 +11,13 @@ from stepwell import database, keys
 from stepwell.api.app import create_app
 from stepwell.engine.models import KeyScope
 
+AGENT = {
+    "model": "m",
+    "tools": [
+        {"name": "refund", "description": "d", "input_schema": {}, "needs_approval": True},
+    ],
+}
+
 
 class Api:
     def __init__(self, http: httpx.AsyncClient, worker: str, manage: str) -> None:
@@ -28,6 +35,47 @@ async def api(db: AsyncEngine, team: uuid.UUID) -> AsyncIterator[Api]:
     transport = httpx.ASGITransport(create_app(db))
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as http:
         yield Api(http, worker, manage)
+
+
+async def test_one_run_from_start_to_finish(api: Api) -> None:
+    agent = (await api("worker", "PUT", "/v1/agents/refunds", **AGENT)).json()["id"]
+    created = await api("manage", "POST", "/v1/runs", agent_id=agent, input="Refund order 7")
+    assert created.status_code == 201
+    run = created.json()["id"]
+
+    async def claim() -> tuple[str, dict[str, str]]:
+        lease = str(uuid.uuid7())
+        r = await api("worker", "POST", "/v1/worker/claim", lease_id=lease, agent_ids=[agent])
+        assert r.status_code == 200
+        return lease, r.json()
+
+    async def report(lease: str, step: str, output: dict[str, object]) -> httpx.Response:
+        path = f"/v1/worker/steps/{step}/report"
+        return await api("worker", "POST", path, lease_id=lease, outcome="succeeded", output=output)
+
+    lease, work = await claim()
+    assert work["messages"] == [{"role": "user", "content": "Refund order 7"}]
+    call = {"type": "tool_use", "id": "t", "name": "refund", "input": {"order": 7}}
+    r = await report(lease, work["step_id"], {"stop_reason": "tool_use", "content": [call]})
+    assert r.json() is None
+
+    [item] = (await api("manage", "GET", "/v1/inbox")).json()
+    step = item["step"]["id"]
+    assert (item["step"]["input"], item["run"]["id"]) == ({"order": 7}, run)
+    r = await api("worker", "POST", f"/v1/steps/{step}/decision", approve=True)
+    assert r.status_code == 403, "a worker must not approve its own actions"
+    assert (await api("manage", "POST", f"/v1/steps/{step}/decision", approve=True)).is_success
+    r = await api("manage", "POST", f"/v1/steps/{step}/decision", approve=False)
+    assert r.status_code == 409
+
+    lease, work = await claim()
+    assert (work["step_id"], work["input"]) == (step, {"order": 7})
+    work = (await report(lease, step, {"content": "ok"})).json()
+    done = {"stop_reason": "end_turn", "content": [{"type": "text", "text": "Refunded."}]}
+    assert (await report(lease, work["step_id"], done)).json() is None
+    detail = (await api("manage", "GET", f"/v1/runs/{run}")).json()
+    assert (detail["status"], detail["output"]) == ("completed", "Refunded.")
+    assert [x["kind"] for x in detail["steps"]] == ["model", "tool", "model"]
 
 
 async def test_health(api: Api) -> None:

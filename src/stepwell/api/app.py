@@ -3,7 +3,7 @@
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request, Response
 from fastapi.responses import JSONResponse
@@ -113,5 +113,10 @@ def create_app(db: AsyncEngine) -> FastAPI:
     @app.post("/v1/worker/claim")
     async def claim(body: s.ClaimIn, key: Worker) -> s.WorkOut | None:
         return s.WorkOut.of(await engine.claim(key.team_id, body.agent_ids, body.lease_id))
+
+    @app.post("/v1/worker/steps/{step_id}/report")
+    async def report(step_id: uuid.UUID, body: s.ReportIn, key: Worker) -> s.WorkOut | None:
+        values: dict[str, Any] = body.model_dump()
+        return s.WorkOut.of(await engine.report(key.team_id, step_id, **values))
 
     return app

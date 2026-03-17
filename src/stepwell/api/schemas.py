@@ -7,7 +7,7 @@ from typing import Annotated, Any, Self
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue
 
 from ..engine.models import Run, RunStatus, Step, StepKind, StepStatus
-from ..engine.rules import Resolution
+from ..engine.rules import Outcome, Resolution
 from ..engine.service import Work
 
 
@@ -119,6 +119,16 @@ class ResolutionIn(In):
 class ClaimIn(In):
     lease_id: uuid.UUID
     agent_ids: Annotated[list[uuid.UUID], Field(min_length=1, max_length=100)]
+
+
+class ReportIn(In):
+    lease_id: uuid.UUID
+    outcome: Outcome
+    output: dict[str, JsonValue] | None = None
+    error: Text | None = None
+    input_tokens: Annotated[int, Field(ge=0)] = 0
+    output_tokens: Annotated[int, Field(ge=0)] = 0
+    more: bool = True
 
 
 class WorkOut(BaseModel):
