@@ -131,6 +131,14 @@ class ReportIn(In):
     more: bool = True
 
 
+class LeaseIn(In):
+    lease_id: uuid.UUID
+
+
+class LeaseOut(BaseModel):
+    held: bool
+
+
 class WorkOut(BaseModel):
     run_id: uuid.UUID
     step_id: uuid.UUID

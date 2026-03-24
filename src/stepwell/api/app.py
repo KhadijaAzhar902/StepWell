@@ -119,4 +119,8 @@ def create_app(db: AsyncEngine) -> FastAPI:
         values: dict[str, Any] = body.model_dump()
         return s.WorkOut.of(await engine.report(key.team_id, step_id, **values))
 
+    @app.post("/v1/worker/runs/{run_id}/heartbeat")
+    async def heartbeat(run_id: uuid.UUID, body: s.LeaseIn, key: Worker) -> s.LeaseOut:
+        return s.LeaseOut(held=await engine.heartbeat(key.team_id, run_id, body.lease_id))
+
     return app
