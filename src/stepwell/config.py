@@ -1,0 +1,12 @@
+"""Settings read from STEPWELL_* environment variables."""
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="STEPWELL_")
+
+    database_url: SecretStr
+    host: str = "127.0.0.1"
+    port: int = 8000
