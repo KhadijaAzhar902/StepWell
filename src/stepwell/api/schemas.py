@@ -55,7 +55,7 @@ class AgentOut(Out):
 
 
 class RunIn(In):
-    agent_id: uuid.UUID
+    agent: Name
     input: Annotated[Text, Field(min_length=1)]
     request_key: Annotated[Note, Field(min_length=1, max_length=200)] | None = None
 
@@ -63,6 +63,7 @@ class RunIn(In):
 class RunOut(Out):
     id: uuid.UUID
     agent_id: uuid.UUID
+    agent_name: str
     status: RunStatus
     input: str
     output: str | None

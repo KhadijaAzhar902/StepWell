@@ -48,7 +48,7 @@ class Engine:
         tools: list[dict[str, Any]],
         max_turns: int,
     ) -> Agent:
-        """Store an agent. Registering identical settings again changes nothing."""
+        """Store an agent version and make it the one that new runs use."""
         settings = {
             "model": model,
             "instructions": instructions,
@@ -57,31 +57,35 @@ class Engine:
         }
         digest = hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()
         async with self._sessions.begin() as db:
-            await db.execute(
+            now = await _now(db)
+            values = {"team_id": team_id, "name": name, "digest": digest, **settings}
+            agent = await db.scalars(
                 insert(Agent)
-                .values(id=uuid.uuid7(), team_id=team_id, name=name, digest=digest, **settings)
-                .on_conflict_do_nothing(index_elements=["team_id", "name", "digest"])
-            )
-            agent = await db.scalar(
-                select(Agent).where(
-                    Agent.team_id == team_id, Agent.name == name, Agent.digest == digest
+                .values(id=uuid.uuid7(), registered_at=now, **values)
+                .on_conflict_do_update(
+                    index_elements=["team_id", "name", "digest"], set_={"registered_at": now}
                 )
+                .returning(Agent)
             )
-            assert agent is not None  # noqa: S101 - inserted or already there
-            return agent
+            return agent.one()
 
     async def create_run(
         self,
         team_id: uuid.UUID,
         *,
-        agent_id: uuid.UUID,
+        agent: str,
         input: str,
         request_key: str | None = None,
     ) -> Run:
         """Queue a run. Repeating a request key returns the first run."""
         async with self._sessions.begin() as db:
-            agent = await db.get(Agent, agent_id)
-            if agent is None or agent.team_id != team_id:
+            version = await db.scalar(
+                select(Agent.id)
+                .where(Agent.team_id == team_id, Agent.name == agent)
+                .order_by(Agent.registered_at.desc(), Agent.id.desc())
+                .limit(1)
+            )
+            if version is None:
                 raise NotFoundError
             now = await _now(db)
             run_id = await db.scalar(
@@ -89,7 +93,8 @@ class Engine:
                 .values(
                     id=uuid.uuid7(),
                     team_id=team_id,
-                    agent_id=agent_id,
+                    agent_id=version,
+                    agent_name=agent,
                     input=input,
                     request_key=request_key,
                     status=RunStatus.QUEUED,
@@ -101,7 +106,7 @@ class Engine:
             )
             found = Run.id == run_id if run_id else Run.request_key == request_key
             run = (await db.scalars(select(Run).where(Run.team_id == team_id, found))).one()
-            if (run.agent_id, run.input) != (agent_id, input):
+            if (run.agent_name, run.input) != (agent, input):
                 raise rules.ConflictError("this request key was used for a different run")
             return run
 

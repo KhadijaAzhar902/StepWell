@@ -104,6 +104,8 @@ class Agent(Base):
     tools: Mapped[list[Any]]
     max_turns: Mapped[int]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # New runs use the version registered last, so rolling back a deployment works.
+    registered_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
 class Run(Base):
@@ -124,6 +126,7 @@ class Run(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
     team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"))
     agent_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agents.id"))
+    agent_name: Mapped[str]
     request_key: Mapped[str | None]
     input: Mapped[str]
     status: Mapped[str] = mapped_column(default=RunStatus.QUEUED)

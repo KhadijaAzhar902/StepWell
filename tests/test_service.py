@@ -42,20 +42,32 @@ async def test_registering_twice_keeps_one_version(engine: Engine, team: uuid.UU
     assert await register(engine, team, tool("a")) != await register(engine, team, tool("b"))
 
 
+async def test_new_runs_use_the_version_registered_last(engine: Engine, team: uuid.UUID) -> None:
+    async def version() -> uuid.UUID:
+        return (await engine.create_run(team, agent="refunds", input="x")).agent_id
+
+    old = await register(engine, team, tool("a"))
+    assert await version() == old
+    new = await register(engine, team, tool("a"), tool("b"))
+    assert await version() == new
+    await register(engine, team, tool("a"))
+    assert await version() == old, "rolling back must bring the old version back"
+
+
 async def test_request_key_creates_one_run(engine: Engine, team: uuid.UUID) -> None:
-    agent = await register(engine, team)
+    await register(engine, team)
     runs = await asyncio.gather(
-        *(engine.create_run(team, agent_id=agent, input="x", request_key="k") for _ in range(8))
+        *(engine.create_run(team, agent="refunds", input="x", request_key="k") for _ in range(8))
     )
     assert len({r.id for r in runs}) == 1
     with pytest.raises(ConflictError):
-        await engine.create_run(team, agent_id=agent, input="other", request_key="k")
+        await engine.create_run(team, agent="refunds", input="other", request_key="k")
 
 
 async def test_each_run_goes_to_one_worker(engine: Engine, team: uuid.UUID) -> None:
     agent = await register(engine, team)
     for i in range(12):
-        await engine.create_run(team, agent_id=agent, input=str(i))
+        await engine.create_run(team, agent="refunds", input=str(i))
     claimed = await asyncio.gather(*(engine.claim(team, [agent], uuid.uuid7()) for _ in range(16)))
     ids = [w.run.id for w in claimed if w]
     assert len(ids) == len(set(ids)) == 12
@@ -63,7 +75,7 @@ async def test_each_run_goes_to_one_worker(engine: Engine, team: uuid.UUID) -> N
 
 async def test_teams_cannot_see_each_other(engine: Engine, team: uuid.UUID) -> None:
     agent = await register(engine, team)
-    run = await engine.create_run(team, agent_id=agent, input="x")
+    run = await engine.create_run(team, agent="refunds", input="x")
     work = await engine.claim(team, [agent], uuid.uuid7())
     assert work is not None
     other = uuid.uuid7()
@@ -72,7 +84,7 @@ async def test_teams_cannot_see_each_other(engine: Engine, team: uuid.UUID) -> N
     for attempt in (
         engine.get_run(other, run.id),
         engine.cancel(other, run.id),
-        engine.create_run(other, agent_id=agent, input="x"),
+        engine.create_run(other, agent="refunds", input="x"),
         engine.heartbeat(other, run.id, lease(work)),
         engine.report(other, work.step.id, lease(work), Outcome.FAILED),
         engine.decide(other, work.step.id, approve=True, by="x", note=None),
@@ -85,7 +97,7 @@ async def test_heartbeat_stops_after_the_lease_is_lost(
     engine: Engine, team: uuid.UUID, db: AsyncEngine
 ) -> None:
     agent = await register(engine, team)
-    run = await engine.create_run(team, agent_id=agent, input="x")
+    run = await engine.create_run(team, agent="refunds", input="x")
     work = await engine.claim(team, [agent], uuid.uuid7())
     assert work is not None and await engine.heartbeat(team, run.id, lease(work))
     assert await engine.claim(team, [agent], uuid.uuid7()) is None, "a live lease is respected"
@@ -96,7 +108,7 @@ async def test_heartbeat_stops_after_the_lease_is_lost(
 
 async def test_lost_replies_do_not_lose_or_repeat_work(engine: Engine, team: uuid.UUID) -> None:
     agent = await register(engine, team, tool("refund"))
-    await engine.create_run(team, agent_id=agent, input="x")
+    await engine.create_run(team, agent="refunds", input="x")
     mine = uuid.uuid7()
     first, again = [await engine.claim(team, [agent], mine) for _ in range(2)]
     assert first is not None and again is not None
@@ -114,7 +126,7 @@ async def test_lost_replies_do_not_lose_or_repeat_work(engine: Engine, team: uui
 
 async def test_a_worker_can_hand_a_run_back(engine: Engine, team: uuid.UUID) -> None:
     agent = await register(engine, team, tool("refund"))
-    await engine.create_run(team, agent_id=agent, input="x")
+    await engine.create_run(team, agent="refunds", input="x")
     work = await engine.claim(team, [agent], uuid.uuid7())
     assert work is not None
     call = {"type": "tool_use", "id": "t1", "name": "refund", "input": {}}
@@ -129,7 +141,7 @@ async def test_inbox_lists_approvals_and_doubts(
     engine: Engine, team: uuid.UUID, db: AsyncEngine
 ) -> None:
     agent = await register(engine, team, tool("refund", needs_approval=True))
-    await engine.create_run(team, agent_id=agent, input="x")
+    await engine.create_run(team, agent="refunds", input="x")
     work = await engine.claim(team, [agent], uuid.uuid7())
     assert work is not None
     call = {"type": "tool_use", "id": "t1", "name": "refund", "input": {"amount": 5}}
@@ -166,7 +178,7 @@ async def test_random_crashes_never_repeat_a_risky_action(
     rng = random.Random(seed)  # noqa: S311
     agent = await register(engine, team, tool("refund"), tool("look", retry_safe=True))
     for i in range(6):
-        await engine.create_run(team, agent_id=agent, input=str(i))
+        await engine.create_run(team, agent="refunds", input=str(i))
     world: Counter[uuid.UUID] = Counter()
     crashes = 0
 

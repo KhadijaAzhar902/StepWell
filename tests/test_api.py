@@ -39,7 +39,7 @@ async def api(db: AsyncEngine, team: uuid.UUID) -> AsyncIterator[Api]:
 
 async def test_one_run_from_start_to_finish(api: Api) -> None:
     agent = (await api("worker", "PUT", "/v1/agents/refunds", **AGENT)).json()["id"]
-    created = await api("manage", "POST", "/v1/runs", agent_id=agent, input="Refund order 7")
+    created = await api("manage", "POST", "/v1/runs", agent="refunds", input="Refund order 7")
     assert created.status_code == 201
     run = created.json()["id"]
 
@@ -89,10 +89,10 @@ async def test_keys_are_checked(api: Api, db: AsyncEngine) -> None:
 async def test_bad_input_is_refused(api: Api) -> None:
     missing = uuid.uuid7()
     for expected, path, body in (
-        (404, "/v1/runs", {"agent_id": str(missing), "input": "x"}),
-        (422, "/v1/runs", {"agent_id": str(missing), "input": ""}),
-        (422, "/v1/runs", {"agent_id": str(missing), "input": "a\x00b"}),
-        (422, "/v1/runs", {"agent_id": str(missing), "input": "x", "typo": 1}),
+        (404, "/v1/runs", {"agent": "missing", "input": "x"}),
+        (422, "/v1/runs", {"agent": "missing", "input": ""}),
+        (422, "/v1/runs", {"agent": "missing", "input": "a\x00b"}),
+        (422, "/v1/runs", {"agent": "missing", "input": "x", "typo": 1}),
         (404, f"/v1/steps/{missing}/decision", {"approve": True}),
         (422, f"/v1/steps/{missing}/resolution", {"resolution": "maybe"}),
     ):
