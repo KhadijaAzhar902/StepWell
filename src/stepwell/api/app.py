@@ -12,7 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from .. import database, keys
-from ..engine.models import Agent, ApiKey, KeyScope, Run, Step
+from ..engine.models import ApiKey, KeyScope, Run, Step
 from ..engine.rules import ConflictError
 from ..engine.service import Engine, NotFoundError
 from . import schemas as s
@@ -104,11 +104,13 @@ def create_app(db: AsyncEngine) -> FastAPI:
 
     # Carrying out steps
 
-    @app.put("/v1/agents/{name}", response_model=s.AgentOut)
+    @app.put("/v1/agents/{name}")
     async def register_agent(
         name: Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,64}$")], body: s.AgentIn, key: Worker
-    ) -> Agent:
-        return await engine.register_agent(key.team_id, name=name, **body.model_dump())
+    ) -> s.RegisteredOut:
+        agent = await engine.register_agent(key.team_id, name=name, **body.model_dump())
+        fields = s.AgentOut.model_validate(agent).model_dump()
+        return s.RegisteredOut(**fields, serves=await engine.served_by(agent))
 
     @app.post("/v1/worker/claim")
     async def claim(body: s.ClaimIn, key: Worker) -> s.WorkOut | None:

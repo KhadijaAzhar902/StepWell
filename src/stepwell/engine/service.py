@@ -69,6 +69,22 @@ class Engine:
             )
             return agent.one()
 
+    async def served_by(self, agent: Agent) -> list[uuid.UUID]:
+        """The versions that a worker running this one can also carry out.
+
+        A run keeps the version it began with, so after a deployment the new
+        workers must finish the old runs. They can, unless a tool was removed.
+        """
+        async with self._sessions() as db:
+            versions = await db.scalars(
+                select(Agent)
+                .where(Agent.team_id == agent.team_id, Agent.name == agent.name)
+                .order_by(Agent.registered_at.desc())
+                .limit(100)
+            )
+            tools = {t["name"] for t in agent.tools}
+            return [v.id for v in versions if tools >= {t["name"] for t in v.tools}]
+
     async def create_run(
         self,
         team_id: uuid.UUID,

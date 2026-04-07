@@ -54,6 +54,11 @@ class AgentOut(Out):
     created_at: datetime
 
 
+class RegisteredOut(AgentOut):
+    # The versions this worker should ask for work on.
+    serves: list[uuid.UUID]
+
+
 class RunIn(In):
     agent: Name
     input: Annotated[Text, Field(min_length=1)]

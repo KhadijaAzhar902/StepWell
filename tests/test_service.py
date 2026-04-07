@@ -54,6 +54,26 @@ async def test_new_runs_use_the_version_registered_last(engine: Engine, team: uu
     assert await version() == old, "rolling back must bring the old version back"
 
 
+async def test_new_workers_finish_old_runs(engine: Engine, team: uuid.UUID) -> None:
+    async def served(*tools: str) -> set[uuid.UUID]:
+        agent = await engine.register_agent(
+            team,
+            name="refunds",
+            model="m",
+            instructions="",
+            tools=[tool(t) for t in tools],
+            max_turns=20,
+        )
+        ids = await engine.served_by(agent)
+        assert agent.id in ids
+        return set(ids)
+
+    only_a = await served("a")
+    both = await served("a", "b")
+    assert only_a < both, "the old runs need only tools the new worker has"
+    assert not only_a & await served("b"), "a worker without the tool must leave them alone"
+
+
 async def test_request_key_creates_one_run(engine: Engine, team: uuid.UUID) -> None:
     await register(engine, team)
     runs = await asyncio.gather(
