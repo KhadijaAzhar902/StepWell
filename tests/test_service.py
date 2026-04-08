@@ -126,13 +126,18 @@ async def test_heartbeat_stops_after_the_lease_is_lost(
     assert not await engine.heartbeat(team, run.id, lease(work))
 
 
-async def test_lost_replies_do_not_lose_or_repeat_work(engine: Engine, team: uuid.UUID) -> None:
+async def test_lost_replies_do_not_lose_or_repeat_work(
+    engine: Engine, team: uuid.UUID, db: AsyncEngine
+) -> None:
     agent = await register(engine, team, tool("refund"))
     await engine.create_run(team, agent="refunds", input="x")
     mine = uuid.uuid7()
     first, again = [await engine.claim(team, [agent], mine) for _ in range(2)]
     assert first is not None and again is not None
     assert first.step.id == again.step.id and again.step.attempt == 1
+    await expire_leases(db)
+    assert await engine.claim(team, [agent], mine) is not None
+    assert await engine.claim(team, [agent], uuid.uuid7()) is None, "asking again renews the lease"
 
     call = {"type": "tool_use", "id": "t1", "name": "refund", "input": {}}
     output = {"stop_reason": "tool_use", "content": [call]}

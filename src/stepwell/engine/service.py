@@ -35,8 +35,11 @@ class Work:
 class Engine:
     """Every method is one transaction, limited to one team."""
 
-    def __init__(self, sessions: async_sessionmaker[AsyncSession]) -> None:
+    def __init__(
+        self, sessions: async_sessionmaker[AsyncSession], lease: timedelta = LEASE
+    ) -> None:
         self._sessions = sessions
+        self.lease = lease
 
     async def register_agent(
         self,
@@ -134,12 +137,14 @@ class Engine:
         The worker chooses the lease id. If the reply is lost, asking again with
         the same id returns the same step instead of leaving it in doubt.
         """
-        async with self._sessions() as db:
+        async with self._sessions.begin() as db:
             held = await db.scalar(
-                select(Run).where(Run.team_id == team_id, Run.lease_id == lease_id)
+                select(Run)
+                .where(Run.team_id == team_id, Run.lease_id == lease_id)
+                .with_for_update()
             )
             if held is not None:
-                return await _current(db, held, lease_id)
+                return await self._current(db, held, lease_id, await _now(db))
         while True:
             async with self._sessions.begin() as db:
                 now = await _now(db)
@@ -160,7 +165,7 @@ class Engine:
                 agent, steps = await _load(db, run)
                 rules.recover(steps, agent, now)
                 run.status, run.lease_id = RunStatus.RUNNING, lease_id
-                work = _advance(db, run, agent, steps, now)
+                work = self._advance(db, run, agent, steps, now)
                 if work is not None:
                     return work
             # That run finished or needs a person, so look for another.
@@ -187,7 +192,7 @@ class Engine:
             run, step = await _lock_step(db, team_id, step_id)
             now = await _now(db)
             if step.status in SETTLED and step.lease_id == lease_id:
-                return await _current(db, run, lease_id)
+                return await self._current(db, run, lease_id, now)
             agent, steps = await _load(db, run)
             carry_on = rules.report(
                 run, step, agent, lease_id, outcome, now, output=output, error=error
@@ -197,7 +202,7 @@ class Engine:
             if carry_on and not more:
                 run.status, run.lease_id, run.available_at = RunStatus.QUEUED, None, now
                 return None
-            return _advance(db, run, agent, steps, now) if carry_on else None
+            return self._advance(db, run, agent, steps, now) if carry_on else None
 
     async def heartbeat(self, team_id: uuid.UUID, run_id: uuid.UUID, lease_id: uuid.UUID) -> bool:
         """Keep a lease alive. False means the worker must stop."""
@@ -205,7 +210,7 @@ class Engine:
             run = await _lock_run(db, team_id, run_id)
             if run.lease_id != lease_id:
                 return False
-            run.available_at = await _now(db) + LEASE
+            run.available_at = await _now(db) + self.lease
             return True
 
     async def decide(
@@ -274,28 +279,28 @@ class Engine:
             )
             return [(step, run) for step, run in rows]
 
+    def _advance(
+        self, db: AsyncSession, run: Run, agent: Agent, steps: list[Step], now: datetime
+    ) -> Work | None:
+        known = len(steps)
+        step = rules.advance(run, steps, agent, now)
+        db.add_all(steps[known:])
+        return self._work(run, agent, steps, step, now) if step else None
 
-def _advance(
-    db: AsyncSession, run: Run, agent: Agent, steps: list[Step], now: datetime
-) -> Work | None:
-    known = len(steps)
-    step = rules.advance(run, steps, agent, now)
-    db.add_all(steps[known:])
-    if step is None:
+    async def _current(
+        self, db: AsyncSession, run: Run, lease_id: uuid.UUID, now: datetime
+    ) -> Work | None:
+        """The step this lease is already carrying out."""
+        agent, steps = await _load(db, run)
+        for step in steps:
+            if step.status == StepStatus.STARTED and step.lease_id == lease_id == run.lease_id:
+                return self._work(run, agent, steps, step, now)
         return None
-    run.available_at = now + LEASE
-    messages = rules.conversation(run, steps) if step.kind == StepKind.MODEL else None
-    return Work(run, agent, step, messages)
 
-
-async def _current(db: AsyncSession, run: Run, lease_id: uuid.UUID) -> Work | None:
-    """The step this lease is already carrying out."""
-    agent, steps = await _load(db, run)
-    for step in steps:
-        if step.status == StepStatus.STARTED and step.lease_id == lease_id == run.lease_id:
-            messages = rules.conversation(run, steps) if step.kind == StepKind.MODEL else None
-            return Work(run, agent, step, messages)
-    return None
+    def _work(self, run: Run, agent: Agent, steps: list[Step], step: Step, now: datetime) -> Work:
+        run.available_at = now + self.lease
+        messages = rules.conversation(run, steps) if step.kind == StepKind.MODEL else None
+        return Work(run, agent, step, messages)
 
 
 async def _now(db: AsyncSession) -> datetime:
