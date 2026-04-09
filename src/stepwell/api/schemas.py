@@ -11,15 +11,27 @@ from ..engine.rules import Outcome, Resolution
 from ..engine.service import Work
 
 
-def _without_nul(value: str) -> str:
+def _has_nul(value: JsonValue) -> bool:
+    match value:
+        case str():
+            return "\x00" in value
+        case list():
+            return any(map(_has_nul, value))
+        case dict():
+            return any("\x00" in k or _has_nul(v) for k, v in value.items())
+    return False
+
+
+def _without_nul[T: JsonValue](value: T) -> T:
     # PostgreSQL text cannot hold NUL characters.
-    if "\x00" in value:
+    if _has_nul(value):
         raise ValueError("must not contain NUL characters")
     return value
 
 
 type Text = Annotated[str, Field(max_length=100_000), AfterValidator(_without_nul)]
 type Note = Annotated[str, Field(max_length=2_000), AfterValidator(_without_nul)]
+type Json = Annotated[dict[str, JsonValue], AfterValidator(_without_nul)]
 type Name = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 
 
@@ -34,13 +46,13 @@ class Out(BaseModel):
 class ToolIn(In):
     name: Name
     description: Text
-    input_schema: dict[str, JsonValue]
+    input_schema: Json
     needs_approval: bool = False
     retry_safe: bool = False
 
 
 class AgentIn(In):
-    model: Annotated[str, Field(min_length=1, max_length=100)]
+    model: Annotated[Note, Field(min_length=1, max_length=100)]
     instructions: Text = ""
     tools: Annotated[list[ToolIn], Field(max_length=100)] = []
     max_turns: Annotated[int, Field(ge=1, le=200)] = 30
@@ -130,7 +142,7 @@ class ClaimIn(In):
 class ReportIn(In):
     lease_id: uuid.UUID
     outcome: Outcome
-    output: dict[str, JsonValue] | None = None
+    output: Json | None = None
     error: Text | None = None
     input_tokens: Annotated[int, Field(ge=0)] = 0
     output_tokens: Annotated[int, Field(ge=0)] = 0

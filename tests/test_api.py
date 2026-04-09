@@ -100,6 +100,13 @@ async def test_bad_input_is_refused(api: Api) -> None:
         assert r.status_code == expected, (path, body, r.text)
 
 
+async def test_nul_characters_are_refused_not_stored(api: Api) -> None:
+    body = {"lease_id": str(uuid.uuid7()), "outcome": "succeeded"}
+    for output in ({"content": "a\x00b"}, {"content": [{"a\x00": 1}]}):
+        path = f"/v1/worker/steps/{uuid.uuid7()}/report"
+        assert (await api("worker", "POST", path, output=output, **body)).status_code == 422
+
+
 async def test_health(api: Api) -> None:
     for path in ("/healthz", "/readyz"):
         assert (await api.http.get(path)).status_code == 204
