@@ -3,6 +3,7 @@
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from datetime import timedelta
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request, Response
@@ -14,13 +15,13 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from .. import database, keys
 from ..engine.models import ApiKey, KeyScope, Run, Step
 from ..engine.rules import ConflictError
-from ..engine.service import Engine, NotFoundError
+from ..engine.service import LEASE, Engine, NotFoundError
 from . import schemas as s
 
 _bearer = HTTPBearer(auto_error=False)
 
 
-def create_app(db: AsyncEngine) -> FastAPI:
+def create_app(db: AsyncEngine, lease: timedelta = LEASE) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         yield
@@ -28,7 +29,7 @@ def create_app(db: AsyncEngine) -> FastAPI:
 
     app = FastAPI(title="Stepwell", lifespan=lifespan)
     sessions = database.sessions(db)
-    engine = Engine(sessions)
+    engine = Engine(sessions, lease)
 
     def allow(scope: KeyScope) -> Callable[..., Awaitable[ApiKey]]:
         async def check(
@@ -114,12 +115,14 @@ def create_app(db: AsyncEngine) -> FastAPI:
 
     @app.post("/v1/worker/claim")
     async def claim(body: s.ClaimIn, key: Worker) -> s.WorkOut | None:
-        return s.WorkOut.of(await engine.claim(key.team_id, body.agent_ids, body.lease_id))
+        return s.WorkOut.of(
+            await engine.claim(key.team_id, body.agent_ids, body.lease_id), engine.lease
+        )
 
     @app.post("/v1/worker/steps/{step_id}/report")
     async def report(step_id: uuid.UUID, body: s.ReportIn, key: Worker) -> s.WorkOut | None:
         values: dict[str, Any] = body.model_dump()
-        return s.WorkOut.of(await engine.report(key.team_id, step_id, **values))
+        return s.WorkOut.of(await engine.report(key.team_id, step_id, **values), engine.lease)
 
     @app.post("/v1/worker/runs/{run_id}/heartbeat")
     async def heartbeat(run_id: uuid.UUID, body: s.LeaseIn, key: Worker) -> s.LeaseOut:

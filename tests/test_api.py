@@ -2,6 +2,7 @@
 
 import uuid
 from collections.abc import AsyncIterator
+from typing import Any
 
 import httpx
 import pytest
@@ -43,7 +44,7 @@ async def test_one_run_from_start_to_finish(api: Api) -> None:
     assert created.status_code == 201
     run = created.json()["id"]
 
-    async def claim() -> tuple[str, dict[str, str]]:
+    async def claim() -> tuple[str, dict[str, Any]]:
         lease = str(uuid.uuid7())
         r = await api("worker", "POST", "/v1/worker/claim", lease_id=lease, agent_ids=[agent])
         assert r.status_code == 200
@@ -54,7 +55,12 @@ async def test_one_run_from_start_to_finish(api: Api) -> None:
         return await api("worker", "POST", path, lease_id=lease, outcome="succeeded", output=output)
 
     lease, work = await claim()
-    assert work["messages"] == [{"role": "user", "content": "Refund order 7"}]
+    assert work["model_call"] == {
+        "model": "m",
+        "instructions": "",
+        "tools": [{"name": "refund", "description": "d", "input_schema": {}}],
+        "messages": [{"role": "user", "content": "Refund order 7"}],
+    }
     call = {"type": "tool_use", "id": "t", "name": "refund", "input": {"order": 7}}
     r = await report(lease, work["step_id"], {"stop_reason": "tool_use", "content": [call]})
     assert r.json() is None

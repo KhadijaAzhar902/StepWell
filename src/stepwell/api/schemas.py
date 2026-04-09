@@ -1,7 +1,7 @@
 """What the API accepts and returns."""
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated, Any, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue
@@ -157,28 +157,52 @@ class LeaseOut(BaseModel):
     held: bool
 
 
+class ToolOut(Out):
+    name: str
+    description: str
+    input_schema: dict[str, Any]
+
+
+class ModelCall(BaseModel):
+    """Everything to send to the model, from the version the run began with."""
+
+    model: str
+    instructions: str
+    tools: list[ToolOut]
+    messages: list[dict[str, Any]]
+
+
 class WorkOut(BaseModel):
     run_id: uuid.UUID
     step_id: uuid.UUID
-    agent_id: uuid.UUID
+    agent_name: str
     kind: StepKind
     name: str
     attempt: int
-    input: dict[str, Any] | None
-    # For model calls:
-    messages: list[dict[str, Any]] | None
+    input: dict[str, Any] | None  # for tools
+    model_call: ModelCall | None  # for model calls
+    lease_seconds: float
 
     @classmethod
-    def of(cls, work: Work | None) -> Self | None:
+    def of(cls, work: Work | None, lease: timedelta) -> Self | None:
         if work is None:
             return None
+        agent, step, call = work.agent, work.step, None
+        if work.messages is not None:
+            call = ModelCall(
+                model=agent.model,
+                instructions=agent.instructions,
+                tools=[ToolOut.model_validate(t, from_attributes=False) for t in agent.tools],
+                messages=work.messages,
+            )
         return cls(
             run_id=work.run.id,
-            step_id=work.step.id,
-            agent_id=work.agent.id,
-            kind=StepKind(work.step.kind),
-            name=work.step.name,
-            attempt=work.step.attempt,
-            input=work.step.input,
-            messages=work.messages,
+            step_id=step.id,
+            agent_name=agent.name,
+            kind=StepKind(step.kind),
+            name=step.name,
+            attempt=step.attempt,
+            input=step.input,
+            model_call=call,
+            lease_seconds=lease.total_seconds(),
         )
