@@ -1,13 +1,17 @@
 """Agents and their tools."""
 
+import asyncio
 import inspect
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, TypeVar, get_type_hints
 
-from pydantic import BaseModel, ConfigDict, Field, create_model
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model
+from pydantic_core import to_json
 
 F = TypeVar("F", bound=Callable[..., Any])
+
+_MAX_RESULT = 100_000
 
 
 class ToolError(Exception):
@@ -73,6 +77,23 @@ class Tool:
             "retry_safe": self.retry_safe,
         }
 
+    async def call(self, context: Context, input: dict[str, Any]) -> str:
+        try:
+            values = self._input.model_validate(input)
+        except ValidationError as error:
+            details = error.errors(include_url=False, include_context=False, include_input=False)
+            problems = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in details)
+            raise ToolError(f"Invalid input: {problems}") from error
+        arguments = {name: getattr(values, field) for field, name in self._fields.items()}
+        if self._context:
+            arguments[self._context] = context
+        async with asyncio.timeout(self._timeout):
+            if inspect.iscoroutinefunction(self._function):
+                result = await self._function(**arguments)
+            else:
+                result = await asyncio.to_thread(self._function, **arguments)
+        return _as_text(result)
+
 
 class Agent:
     """A model, its instructions and the tools it may use."""
@@ -112,3 +133,12 @@ class Agent:
             "max_turns": self.max_turns,
             "tools": [t.definition() for t in self.tools.values()],
         }
+
+
+def _as_text(result: object) -> str:
+    if result is None:
+        return "Done."
+    text = result if isinstance(result, str) else to_json(result, fallback=str).decode()
+    if len(text) > _MAX_RESULT:
+        text = text[:_MAX_RESULT] + "\n[The rest was cut off.]"
+    return text

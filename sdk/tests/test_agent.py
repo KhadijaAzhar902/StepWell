@@ -1,10 +1,10 @@
 """Turning functions into tools and calling them."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 import pytest
 from pydantic import BaseModel, Field
-from stepwell_sdk import Agent, Context
+from stepwell_sdk import Agent, Context, ToolError
 
 CONTEXT = Context(run_id="r", idempotency_key="k", attempt=1)
 
@@ -17,6 +17,10 @@ class Item(BaseModel):
 @pytest.fixture
 def agent() -> Agent:
     return Agent("a", model="m")
+
+
+async def call(agent: Agent, name: str, **input: Any) -> str:
+    return await agent.tools[name].call(CONTEXT, input)
 
 
 def test_the_schema_comes_from_the_signature(agent: Agent) -> None:
@@ -46,6 +50,28 @@ def test_the_schema_comes_from_the_signature(agent: Agent) -> None:
             },
         },
     }
+
+
+async def test_arguments_arrive_with_their_types(agent: Agent) -> None:
+    seen: list[object] = []
+
+    @agent.tool()
+    def add(context: Context, schema: Item, copy: list[int]) -> dict[str, int]:
+        seen.extend([context, schema, copy])
+        return {"added": 1}
+
+    assert await call(agent, "add", schema={"sku": "x"}, copy=[1]) == '{"added":1}'
+    assert seen == [CONTEXT, Item(sku="x"), [1]]
+
+
+async def test_invalid_input_never_reaches_the_tool(agent: Agent) -> None:
+    @agent.tool()
+    def pay(cents: int) -> None:
+        raise AssertionError("must not run")
+
+    for bad in ({}, {"cents": "lots"}, {"cents": 1, "extra": 2}):
+        with pytest.raises(ToolError, match="Invalid input"):
+            await call(agent, "pay", **bad)
 
 
 def test_mistakes_are_caught_when_the_tool_is_defined(agent: Agent) -> None:
