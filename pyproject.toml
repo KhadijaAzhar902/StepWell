@@ -15,7 +15,7 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["mypy", "pytest", "pytest-asyncio", "pytest-xdist", "ruff"]
+dev = ["mypy", "pytest", "pytest-asyncio", "pytest-xdist", "ruff", "stepwell-sdk"]
 
 [build-system]
 requires = ["hatchling"]
@@ -24,6 +24,12 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/stepwell"]
 
+[tool.uv.workspace]
+members = ["sdk"]
+
+[tool.uv.sources]
+stepwell-sdk = { workspace = true }
+
 [tool.ruff]
 line-length = 100
 
@@ -31,17 +37,17 @@ line-length = 100
 select = ["ASYNC", "B", "E", "F", "I", "N", "RUF", "S", "SIM", "UP"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S105", "S106"]
+"**/tests/**" = ["S101", "S105", "S106"]
 "src/stepwell/migrations/versions/**" = ["E501"]
 
 [tool.mypy]
 strict = true
-packages = ["stepwell"]
+packages = ["stepwell", "stepwell_sdk"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-testpaths = ["tests"]
+testpaths = ["tests", "sdk/tests"]
 
 [project.scripts]
 stepwell = "stepwell.__main__:main"
