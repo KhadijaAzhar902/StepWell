@@ -1,5 +1,7 @@
 """Turning functions into tools and calling them."""
 
+import asyncio
+import time
 from typing import Annotated, Any, Literal
 
 import pytest
@@ -74,6 +76,20 @@ async def test_invalid_input_never_reaches_the_tool(agent: Agent) -> None:
             await call(agent, "pay", **bad)
 
 
+async def test_a_slow_tool_times_out_without_blocking_others(agent: Agent) -> None:
+    @agent.tool(timeout=0.05)
+    def slow() -> None:
+        time.sleep(0.3)
+
+    @agent.tool(timeout=0.05)
+    async def slow_async() -> None:
+        await asyncio.sleep(10)
+
+    for name in ("slow", "slow_async"):
+        with pytest.raises(TimeoutError):
+            await call(agent, name)
+
+
 def test_mistakes_are_caught_when_the_tool_is_defined(agent: Agent) -> None:
     def untyped(x) -> None: ...  # type: ignore[no-untyped-def]
 
@@ -88,3 +104,11 @@ def test_mistakes_are_caught_when_the_tool_is_defined(agent: Agent) -> None:
     agent.tool()(one)
     with pytest.raises(ValueError, match="already has"):
         agent.tool()(one)
+
+
+async def test_long_results_are_cut(agent: Agent) -> None:
+    @agent.tool()
+    def big() -> str:
+        return "x" * 200_000
+
+    assert len(await call(agent, "big")) < 100_100
