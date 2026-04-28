@@ -1,8 +1,10 @@
 """Fetches steps from Stepwell and carries them out."""
 
 import asyncio
+import contextlib
 import logging
 import random
+from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
@@ -32,3 +34,25 @@ async def _send(http: httpx.AsyncClient, method: str, path: str, body: dict[str,
         log.warning("Stepwell is unreachable (%s), trying again", problem)
         await asyncio.sleep(delay * random.uniform(0.5, 1.5))  # noqa: S311
         delay = min(delay * 2, 10)
+
+
+@contextlib.asynccontextmanager
+async def _heartbeat(
+    http: httpx.AsyncClient, lease: str, work: dict[str, Any]
+) -> AsyncIterator[None]:
+    async def beat() -> None:
+        while True:
+            await asyncio.sleep(work["lease_seconds"] / 3)
+            path = f"/v1/worker/runs/{work['run_id']}/heartbeat"
+            if not (await _send(http, "POST", path, {"lease_id": lease}))["held"]:
+                # Interrupting an action would only add doubt, so let it finish.
+                log.warning("run %s was taken over or cancelled", work["run_id"])
+                return
+
+    task = asyncio.create_task(beat())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError, _RefusedError):
+            await task
