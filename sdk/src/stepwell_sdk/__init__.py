@@ -2,6 +2,7 @@
 
 from .agent import Agent, Context, ToolError
 from .models import Claude, Model, ModelCall, ModelError, ModelReply
+from .worker import Worker
 
 __all__ = [
     "Agent",
@@ -12,4 +13,5 @@ __all__ = [
     "ModelError",
     "ModelReply",
     "ToolError",
+    "Worker",
 ]
