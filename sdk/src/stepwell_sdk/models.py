@@ -1,9 +1,13 @@
-"""Calling the model."""
+"""Calling the model.
+
+The anthropic package is slow to import, so it is loaded only when Claude is used.
+"""
 
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
-import anthropic
+if TYPE_CHECKING:
+    import anthropic
 
 
 class ModelError(Exception):
@@ -39,11 +43,13 @@ class Claude:
 
     def __init__(
         self,
-        client: anthropic.AsyncAnthropic | None = None,
+        client: "anthropic.AsyncAnthropic | None" = None,
         *,
         max_tokens: int = 16_000,
         fallbacks: bool = True,
     ) -> None:
+        import anthropic
+
         self._client = client or anthropic.AsyncAnthropic()
         self._max_tokens = max_tokens
         self._extra: dict[str, Any] = {}
@@ -51,6 +57,8 @@ class Claude:
             self._extra = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
 
     async def __call__(self, call: ModelCall) -> ModelReply:
+        import anthropic
+
         request: dict[str, Any] = {
             "model": call.model,
             "max_tokens": self._max_tokens,

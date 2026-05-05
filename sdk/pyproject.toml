@@ -12,3 +12,7 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/stepwell_sdk"]
+
+[tool.ruff]
+extend = "../pyproject.toml"
+target-version = "py311"
