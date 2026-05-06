@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import signal
 import subprocess
 import sys
 import uuid
@@ -123,3 +124,16 @@ async def test_killed_workers_never_pay_twice(
     assert len(payments) == RUNS * 3
     assert kills == KILLS
     assert doubts > 0, "a kill in the middle of a refund must be noticed"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows cannot deliver SIGTERM")
+async def test_sigterm_hands_runs_back_without_doubt(
+    engine: Engine, team: uuid.UUID, start: Start, tmp_path: Path
+) -> None:
+    worker = start()
+    await create_runs(engine, team, 4)
+    await until(lambda: paid(tmp_path).total() >= 2)
+    worker.send_signal(signal.SIGTERM)
+    assert await asyncio.to_thread(worker.wait, 10) == 0
+    assert await engine.inbox(team) == []
+    assert {r.lease_id for r in await engine.list_runs(team, limit=10)} == {None}
