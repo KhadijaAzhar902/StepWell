@@ -58,7 +58,7 @@ class StepStatus(enum.StrEnum):
 SETTLED = frozenset({StepStatus.SUCCEEDED, StepStatus.FAILED, StepStatus.REJECTED})
 
 
-def _one_of(column: str, values: type[enum.StrEnum]) -> CheckConstraint:
+def one_of(column: str, values: type[enum.StrEnum]) -> CheckConstraint:
     allowed = ", ".join(f"'{v.value}'" for v in values)
     return CheckConstraint(f"{column} IN ({allowed})", name=f"{column}_valid")
 
@@ -78,7 +78,7 @@ class Team(Base):
 
 class ApiKey(Base):
     __tablename__ = "api_keys"
-    __table_args__ = (_one_of("scope", KeyScope),)
+    __table_args__ = (one_of("scope", KeyScope),)
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
     team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"))
@@ -111,7 +111,7 @@ class Agent(Base):
 class Run(Base):
     __tablename__ = "runs"
     __table_args__ = (
-        _one_of("status", RunStatus),
+        one_of("status", RunStatus),
         UniqueConstraint("team_id", "request_key"),
         Index(
             "runs_claimable",
@@ -144,8 +144,8 @@ class Step(Base):
 
     __tablename__ = "steps"
     __table_args__ = (
-        _one_of("kind", StepKind),
-        _one_of("status", StepStatus),
+        one_of("kind", StepKind),
+        one_of("status", StepStatus),
         UniqueConstraint("run_id", "seq"),
         UniqueConstraint("run_id", "tool_use_id"),
     )
