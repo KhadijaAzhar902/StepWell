@@ -19,8 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from stepwell import database, keys
 from stepwell.api.app import create_app
 from stepwell.engine.models import KeyScope, RunStatus
-from stepwell.engine.rules import ConflictError, Resolution
-from stepwell.engine.service import Engine, NotFoundError
+from stepwell.engine.rules import Resolution
+from stepwell.engine.service import Engine
+from stepwell.errors import ConflictError, NotFoundError
 
 RUNS = 12
 KILLS = 6

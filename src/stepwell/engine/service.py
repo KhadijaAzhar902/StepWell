@@ -12,14 +12,11 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from ..errors import ConflictError, NotFoundError
 from . import rules
 from .models import FINAL, SETTLED, Agent, Run, RunStatus, Step, StepKind, StepStatus
 
 LEASE = timedelta(seconds=60)
-
-
-class NotFoundError(Exception):
-    """It does not exist, or belongs to another team."""
 
 
 @dataclass(frozen=True)
@@ -126,7 +123,7 @@ class Engine:
             found = Run.id == run_id if run_id else Run.request_key == request_key
             run = (await db.scalars(select(Run).where(Run.team_id == team_id, found))).one()
             if (run.agent_name, run.input) != (agent, input):
-                raise rules.ConflictError("this request key was used for a different run")
+                raise ConflictError("this request key was used for a different run")
             return run
 
     async def claim(

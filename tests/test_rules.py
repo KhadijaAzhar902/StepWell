@@ -8,7 +8,8 @@ import pytest
 
 from stepwell.engine import rules
 from stepwell.engine.models import Agent, Run, RunStatus, Step, StepStatus
-from stepwell.engine.rules import ConflictError, Outcome, Resolution
+from stepwell.engine.rules import Outcome, Resolution
+from stepwell.errors import ConflictError
 
 NOW = datetime(2030, 1, 1, tzinfo=UTC)
 

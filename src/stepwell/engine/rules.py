@@ -13,14 +13,11 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
+from ..errors import ConflictError
 from .models import FINAL, SETTLED, Agent, Run, RunStatus, Step, StepKind, StepStatus
 
 MAX_ATTEMPTS = 5
 _BACKOFF = [timedelta(seconds=s) for s in (2, 10, 30, 120)]
-
-
-class ConflictError(Exception):
-    """The request no longer matches the state of the run."""
 
 
 class Outcome(StrEnum):

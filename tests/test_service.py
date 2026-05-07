@@ -12,8 +12,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from stepwell import database
 from stepwell.engine.models import Run, RunStatus, Step, StepStatus
-from stepwell.engine.rules import ConflictError, Outcome, Resolution
-from stepwell.engine.service import Engine, NotFoundError, Work
+from stepwell.engine.rules import Outcome, Resolution
+from stepwell.engine.service import Engine, Work
+from stepwell.errors import ConflictError, NotFoundError
 
 
 def tool(name: str, *, needs_approval: bool = False, retry_safe: bool = False) -> dict[str, Any]:

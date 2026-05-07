@@ -14,8 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from .. import database, keys
 from ..engine.models import ApiKey, KeyScope, Run, Step
-from ..engine.rules import ConflictError
-from ..engine.service import LEASE, Engine, NotFoundError
+from ..engine.service import LEASE, Engine
+from ..errors import ConflictError, NotFoundError
 from . import schemas as s
 
 _bearer = HTTPBearer(auto_error=False)
