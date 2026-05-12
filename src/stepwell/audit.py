@@ -4,8 +4,8 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import ForeignKey, Index, func
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import ForeignKey, Index, func, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .engine.models import Base
@@ -30,3 +30,18 @@ def record(
     db.add(
         AuditEntry(team_id=team_id, actor=actor, action=action, target=str(target), details=details)
     )
+
+
+async def recent(
+    sessions: async_sessionmaker[AsyncSession],
+    team_id: uuid.UUID,
+    *,
+    limit: int,
+    before: uuid.UUID | None = None,
+) -> list[AuditEntry]:
+    """Newest first. Pass the last id seen to get the next page."""
+    query = select(AuditEntry).where(AuditEntry.team_id == team_id)
+    if before is not None:
+        query = query.where(AuditEntry.id < before)
+    async with sessions() as db:
+        return list(await db.scalars(query.order_by(AuditEntry.id.desc()).limit(limit)))
