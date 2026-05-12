@@ -86,7 +86,7 @@ def create_app(db: AsyncEngine, lease: timedelta = LEASE) -> FastAPI:
 
     @app.post("/v1/runs/{run_id}/cancel", response_model=s.RunOut)
     async def cancel_run(run_id: uuid.UUID, key: Manager) -> Run:
-        return await engine.cancel(key.team_id, run_id)
+        return await engine.cancel(key.team_id, run_id, by=key.name)
 
     @app.get("/v1/inbox")
     async def inbox(key: Manager) -> list[s.InboxItem]:

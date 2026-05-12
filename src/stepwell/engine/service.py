@@ -12,6 +12,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from .. import audit
 from ..errors import ConflictError, NotFoundError
 from . import rules
 from .models import FINAL, SETTLED, Agent, Run, RunStatus, Step, StepKind, StepStatus
@@ -216,6 +217,8 @@ class Engine:
         async with self._sessions.begin() as db:
             run, step = await _lock_step(db, team_id, step_id)
             rules.decide(run, step, approve=approve, by=by, note=note, now=await _now(db))
+            action = "step.approved" if approve else "step.declined"
+            audit.record(db, team_id, by, action, step.id, tool=step.name, note=note)
             return step
 
     async def resolve(
@@ -232,12 +235,23 @@ class Engine:
             run, step = await _lock_step(db, team_id, step_id)
             now = await _now(db)
             rules.resolve(run, step, resolution, by=by, note=note, content=content, now=now)
+            audit.record(
+                db,
+                team_id,
+                by,
+                "step.resolved",
+                step.id,
+                tool=step.name,
+                answer=resolution,
+                note=note,
+            )
             return step
 
-    async def cancel(self, team_id: uuid.UUID, run_id: uuid.UUID) -> Run:
+    async def cancel(self, team_id: uuid.UUID, run_id: uuid.UUID, *, by: str) -> Run:
         async with self._sessions.begin() as db:
             run = await _lock_run(db, team_id, run_id)
             rules.cancel(run, await _now(db))
+            audit.record(db, team_id, by, "run.cancelled", run_id)
             return run
 
     async def get_run(self, team_id: uuid.UUID, run_id: uuid.UUID) -> tuple[Run, list[Step]]:

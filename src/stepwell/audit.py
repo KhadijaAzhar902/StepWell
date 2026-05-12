@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import ForeignKey, Index, func
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .engine.models import Base
@@ -21,3 +22,11 @@ class AuditEntry(Base):
     target: Mapped[str]
     details: Mapped[dict[str, Any]]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+def record(
+    db: AsyncSession, team_id: uuid.UUID, actor: str, action: str, target: object, **details: Any
+) -> None:
+    db.add(
+        AuditEntry(team_id=team_id, actor=actor, action=action, target=str(target), details=details)
+    )

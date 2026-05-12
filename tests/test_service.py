@@ -104,7 +104,7 @@ async def test_teams_cannot_see_each_other(engine: Engine, team: uuid.UUID) -> N
     assert await engine.list_runs(other, limit=10) == []
     for attempt in (
         engine.get_run(other, run.id),
-        engine.cancel(other, run.id),
+        engine.cancel(other, run.id, by="x"),
         engine.create_run(other, agent="refunds", input="x"),
         engine.heartbeat(other, run.id, lease(work)),
         engine.report(other, work.step.id, lease(work), Outcome.FAILED),
