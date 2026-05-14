@@ -16,7 +16,8 @@ import pytest
 import uvicorn
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from stepwell import database, keys
+from stepwell import database
+from stepwell.accounts import keys
 from stepwell.api.app import create_app
 from stepwell.engine.models import KeyScope, RunStatus
 from stepwell.engine.rules import Resolution
@@ -47,7 +48,8 @@ async def url(db: AsyncEngine) -> AsyncIterator[str]:
 
 @pytest.fixture
 async def key(db: AsyncEngine, team: uuid.UUID) -> str:
-    return await keys.create_key(database.sessions(db), team, "worker", KeyScope.WORKER)
+    sessions = database.sessions(db)
+    return (await keys.create_key(sessions, team, "w", KeyScope.WORKER, by="x"))[1]
 
 
 @pytest.fixture

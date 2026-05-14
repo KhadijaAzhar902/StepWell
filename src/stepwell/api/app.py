@@ -12,7 +12,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from .. import database, keys
+from .. import database
+from ..accounts import keys
 from ..engine.models import ApiKey, KeyScope, Run, Step
 from ..engine.service import LEASE, Engine
 from ..errors import ConflictError, NotFoundError

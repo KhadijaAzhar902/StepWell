@@ -8,7 +8,8 @@ import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from stepwell import database, keys
+from stepwell import database
+from stepwell.accounts import keys
 from stepwell.api.app import create_app
 from stepwell.engine.models import KeyScope
 
@@ -32,7 +33,7 @@ class Api:
 @pytest.fixture
 async def api(db: AsyncEngine, team: uuid.UUID) -> AsyncIterator[Api]:
     s = database.sessions(db)
-    worker, manage = [await keys.create_key(s, team, "k", scope) for scope in KeyScope]
+    worker, manage = [(await keys.create_key(s, team, "k", scope, by="x"))[1] for scope in KeyScope]
     transport = httpx.ASGITransport(create_app(db))
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as http:
         yield Api(http, worker, manage)

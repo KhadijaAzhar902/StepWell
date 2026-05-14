@@ -2,22 +2,28 @@
 
 import argparse
 import asyncio
+import uuid
 
 import uvicorn
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from . import database, keys
+from . import database
+from .accounts import keys
 from .api.app import create_app
 from .config import Settings
-from .engine.models import KeyScope
+from .engine.models import KeyScope, Team
 
 
 async def _create_team(settings: Settings, name: str) -> None:
     db = create_async_engine(settings.database_url.get_secret_value())
     sessions = database.sessions(db)
-    team = await keys.create_team(sessions, name)
+    team = uuid.uuid7()
+    async with sessions.begin() as s:
+        s.add(Team(id=team, name=name))
     for scope in KeyScope:
-        key = await keys.create_key(sessions, team, f"first {scope} key", scope)
+        _, key = await keys.create_key(
+            sessions, team, f"first {scope} key", scope, by="command line"
+        )
         print(f"{scope}: {key}")
     await db.dispose()
 
