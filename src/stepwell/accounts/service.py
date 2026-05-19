@@ -1,15 +1,21 @@
 """Signing up, signing in and managing a team."""
 
+import secrets
+import uuid
 from datetime import datetime, timedelta
 
 from sqlalchemy import case, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from ..errors import SlowDownError
-from .models import Attempts
+from .. import audit
+from ..engine.models import Team
+from ..errors import ConflictError, DeniedError, SlowDownError
+from .keys import hash_token
+from .models import Attempts, Invitation, Membership, Role, Session, User
 from .passwords import Passwords
 
+SESSION = timedelta(days=14)
 _ATTEMPT_WINDOW = timedelta(minutes=15)
 
 
@@ -17,6 +23,38 @@ class Accounts:
     def __init__(self, sessions: async_sessionmaker[AsyncSession]) -> None:
         self._sessions = sessions
         self._passwords = Passwords()
+
+    async def sign_up(
+        self,
+        *,
+        email: str,
+        name: str,
+        password: str,
+        team: str | None,
+        invitation: str | None,
+        address: str,
+    ) -> str:
+        """Create an account, then a team or a place in the team that invited them.
+
+        Returns a session token.
+        """
+        await self._count_attempt(f"sign-up {address}", 20)
+        email = email.lower()
+        password_hash = await self._passwords.hash(password)
+        async with self._sessions.begin() as db:
+            user_id = await db.scalar(
+                insert(User)
+                .values(id=uuid.uuid7(), email=email, name=name, password_hash=password_hash)
+                .on_conflict_do_nothing(index_elements=["email"])
+                .returning(User.id)
+            )
+            if user_id is None:
+                raise ConflictError("There is already an account with this email. Sign in instead.")
+            if invitation:
+                await _accept(db, user_id, email, invitation)
+            else:
+                await _create_team(db, user_id, email, team or f"{name}'s team")
+            return _start_session(db, user_id)
 
     async def _count_attempt(self, key: str, limit: int) -> None:
         async with self._sessions.begin() as db:
@@ -37,6 +75,46 @@ class Accounts:
             )
         if count is None or count > limit:
             raise SlowDownError("Too many attempts. Try again in 15 minutes.")
+
+
+async def _create_team(db: AsyncSession, user_id: uuid.UUID, email: str, name: str) -> Team:
+    team = Team(id=uuid.uuid7(), name=name)
+    db.add(team)
+    await db.flush()
+    db.add(Membership(team_id=team.id, user_id=user_id, role=Role.ADMIN))
+    audit.record(db, team.id, email, "team.created", name)
+    await db.flush()
+    return team
+
+
+async def _find_invitation(db: AsyncSession, token: str) -> Invitation:
+    invitation = await db.scalar(
+        select(Invitation)
+        .where(Invitation.token_hash == hash_token(token), Invitation.expires_at > func.now())
+        .with_for_update()
+    )
+    if invitation is None:
+        raise DeniedError("This invitation has expired or was already used.")
+    return invitation
+
+
+async def _accept(db: AsyncSession, user_id: uuid.UUID, email: str, token: str) -> None:
+    invitation = await _find_invitation(db, token)
+    if invitation.email != email:
+        raise DeniedError("This invitation is for a different email address.")
+    await db.execute(
+        insert(Membership)
+        .values(team_id=invitation.team_id, user_id=user_id, role=invitation.role)
+        .on_conflict_do_nothing()
+    )
+    audit.record(db, invitation.team_id, email, "member.joined", email, role=invitation.role)
+    await db.delete(invitation)
+
+
+def _start_session(db: AsyncSession, user_id: uuid.UUID) -> str:
+    token = secrets.token_urlsafe(32)
+    db.add(Session(token_hash=hash_token(token), user_id=user_id, expires_at=func.now() + SESSION))
+    return token
 
 
 async def _now(db: AsyncSession) -> datetime:
