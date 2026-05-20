@@ -4,7 +4,7 @@ import secrets
 import uuid
 from datetime import datetime, timedelta
 
-from sqlalchemy import case, func, select
+from sqlalchemy import case, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -55,6 +55,38 @@ class Accounts:
             else:
                 await _create_team(db, user_id, email, team or f"{name}'s team")
             return _start_session(db, user_id)
+
+    async def sign_in(self, *, email: str, password: str, address: str) -> str:
+        """Check a password and return a session token."""
+        email = email.lower()
+        # The limit per account is higher, so that a stranger cannot easily lock its owner out.
+        limits = {f"{address} {email}": 10, address: 50, email: 100}
+        for key, limit in limits.items():
+            await self._count_attempt(key, limit)
+        async with self._sessions() as db:
+            user = await db.scalar(select(User).where(User.email == email))
+        if not await self._passwords.matches(password, user.password_hash if user else None):
+            raise DeniedError("The email or password is wrong.")
+        assert user is not None  # noqa: S101 - an unknown user never matches
+        async with self._sessions.begin() as db:
+            await db.execute(delete(Attempts).where(Attempts.key == f"{address} {email}"))
+            await db.execute(
+                delete(Session).where(Session.user_id == user.id, Session.expires_at <= func.now())
+            )
+            return _start_session(db, user.id)
+
+    async def sign_out(self, token: str) -> None:
+        async with self._sessions.begin() as db:
+            await db.execute(delete(Session).where(Session.token_hash == hash_token(token)))
+
+    async def find_user(self, token: str) -> User | None:
+        async with self._sessions() as db:
+            user: User | None = await db.scalar(
+                select(User)
+                .join(Session, Session.user_id == User.id)
+                .where(Session.token_hash == hash_token(token), Session.expires_at > func.now())
+            )
+            return user
 
     async def _count_attempt(self, key: str, limit: int) -> None:
         async with self._sessions.begin() as db:
