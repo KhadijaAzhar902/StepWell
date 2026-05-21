@@ -88,6 +88,23 @@ class Accounts:
             )
             return user
 
+    async def change_password(self, user_id: uuid.UUID, *, old: str, new: str) -> str:
+        """Sign out everywhere and return a new session token."""
+        async with self._sessions() as db:
+            user = await db.get_one(User, user_id)
+        await self._count_attempt(f"password {user_id}", 10)
+        if not await self._passwords.matches(old, user.password_hash):
+            raise DeniedError("The current password is wrong.")
+        return await self._set_password(user_id, new)
+
+    async def _set_password(self, user_id: uuid.UUID, password: str) -> str:
+        password_hash = await self._passwords.hash(password)
+        async with self._sessions.begin() as db:
+            user = await db.get_one(User, user_id, with_for_update=True)
+            user.password_hash = password_hash
+            await db.execute(delete(Session).where(Session.user_id == user_id))
+            return _start_session(db, user_id)
+
     async def _count_attempt(self, key: str, limit: int) -> None:
         async with self._sessions.begin() as db:
             now = await _now(db)
