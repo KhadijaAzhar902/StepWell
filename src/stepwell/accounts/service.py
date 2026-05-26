@@ -97,6 +97,25 @@ class Accounts:
             raise DeniedError("The current password is wrong.")
         return await self._set_password(user_id, new)
 
+    async def teams(self, user_id: uuid.UUID) -> list[tuple[Team, Role]]:
+        async with self._sessions() as db:
+            rows = await db.execute(
+                select(Team, Membership.role)
+                .join(Membership, Membership.team_id == Team.id)
+                .where(Membership.user_id == user_id)
+                .order_by(Team.name, Team.id)
+            )
+            return [(team, Role(role)) for team, role in rows]
+
+    async def role(self, team_id: uuid.UUID, user_id: uuid.UUID) -> Role | None:
+        async with self._sessions() as db:
+            member = await db.get(Membership, (team_id, user_id))
+            return Role(member.role) if member else None
+
+    async def create_team(self, user_id: uuid.UUID, email: str, name: str) -> Team:
+        async with self._sessions.begin() as db:
+            return await _create_team(db, user_id, email, name)
+
     async def _set_password(self, user_id: uuid.UUID, password: str) -> str:
         password_hash = await self._passwords.hash(password)
         async with self._sessions.begin() as db:
