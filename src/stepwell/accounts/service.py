@@ -16,6 +16,7 @@ from .models import Attempts, Invitation, Membership, Role, Session, User
 from .passwords import Passwords
 
 SESSION = timedelta(days=14)
+_INVITATION = timedelta(days=7)
 _ATTEMPT_WINDOW = timedelta(minutes=15)
 
 
@@ -150,6 +151,56 @@ class Accounts:
             else:
                 audit.record(db, team_id, by, "member.role_changed", email, role=role)
                 member.role = role
+
+    async def invite(
+        self, team_id: uuid.UUID, *, email: str, role: Role, by: str
+    ) -> tuple[Invitation, str]:
+        """Return an invitation and its secret, which can be shown only once."""
+        token = secrets.token_urlsafe(32)
+        async with self._sessions.begin() as db:
+            invitation = Invitation(
+                id=uuid.uuid7(),
+                token_hash=hash_token(token),
+                team_id=team_id,
+                email=email.lower(),
+                role=role,
+                expires_at=await _now(db) + _INVITATION,
+            )
+            db.add(invitation)
+            audit.record(db, team_id, by, "member.invited", invitation.email, role=role)
+            return invitation, token
+
+    async def invitations(self, team_id: uuid.UUID) -> list[Invitation]:
+        async with self._sessions() as db:
+            return list(
+                await db.scalars(
+                    select(Invitation)
+                    .where(Invitation.team_id == team_id, Invitation.expires_at > func.now())
+                    .order_by(Invitation.id)
+                )
+            )
+
+    async def withdraw_invitation(
+        self, team_id: uuid.UUID, invitation_id: uuid.UUID, *, by: str
+    ) -> None:
+        async with self._sessions.begin() as db:
+            email = await db.scalar(
+                delete(Invitation)
+                .where(Invitation.id == invitation_id, Invitation.team_id == team_id)
+                .returning(Invitation.email)
+            )
+            if email is None:
+                raise NotFoundError
+            audit.record(db, team_id, by, "member.invitation_withdrawn", email)
+
+    async def look_up_invitation(self, token: str) -> tuple[Team, Invitation]:
+        async with self._sessions() as db:
+            invitation = await _find_invitation(db, token)
+            return await db.get_one(Team, invitation.team_id), invitation
+
+    async def accept_invitation(self, user_id: uuid.UUID, email: str, token: str) -> None:
+        async with self._sessions.begin() as db:
+            await _accept(db, user_id, email, token)
 
     async def _set_password(self, user_id: uuid.UUID, password: str) -> str:
         password_hash = await self._passwords.hash(password)
