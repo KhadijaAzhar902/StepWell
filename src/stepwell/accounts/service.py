@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from .. import audit
 from ..engine.models import Team
-from ..errors import ConflictError, DeniedError, SlowDownError
+from ..errors import ConflictError, DeniedError, NotFoundError, SlowDownError
 from .keys import hash_token
 from .models import Attempts, Invitation, Membership, Role, Session, User
 from .passwords import Passwords
@@ -115,6 +115,41 @@ class Accounts:
     async def create_team(self, user_id: uuid.UUID, email: str, name: str) -> Team:
         async with self._sessions.begin() as db:
             return await _create_team(db, user_id, email, name)
+
+    async def members(self, team_id: uuid.UUID) -> list[tuple[User, Role]]:
+        async with self._sessions() as db:
+            rows = await db.execute(
+                select(User, Membership.role)
+                .join(Membership, Membership.user_id == User.id)
+                .where(Membership.team_id == team_id)
+                .order_by(User.name, User.id)
+            )
+            return [(user, Role(role)) for user, role in rows]
+
+    async def change_role(
+        self, team_id: uuid.UUID, user_id: uuid.UUID, role: Role | None, *, by: str
+    ) -> None:
+        """Set a member's role, or remove them if it is None."""
+        async with self._sessions.begin() as db:
+            # Without this lock, two admins could demote each other at the same moment.
+            await db.get(Team, team_id, with_for_update=True)
+            member = await db.get(Membership, (team_id, user_id))
+            if member is None:
+                raise NotFoundError
+            admins = await db.scalar(
+                select(func.count()).where(
+                    Membership.team_id == team_id, Membership.role == Role.ADMIN
+                )
+            )
+            if member.role == Role.ADMIN and role != Role.ADMIN and admins == 1:
+                raise ConflictError("A team needs at least one admin.")
+            email = await db.scalar(select(User.email).where(User.id == user_id))
+            if role is None:
+                await db.delete(member)
+                audit.record(db, team_id, by, "member.removed", email)
+            else:
+                audit.record(db, team_id, by, "member.role_changed", email, role=role)
+                member.role = role
 
     async def _set_password(self, user_id: uuid.UUID, password: str) -> str:
         password_hash = await self._passwords.hash(password)
