@@ -98,6 +98,14 @@ class Accounts:
             raise DeniedError("The current password is wrong.")
         return await self._set_password(user_id, new)
 
+    async def reset_password(self, email: str, new: str) -> None:
+        """For operators, who have already checked who is asking."""
+        async with self._sessions() as db:
+            user_id = await db.scalar(select(User.id).where(User.email == email.lower()))
+        if user_id is None:
+            raise NotFoundError
+        await self._set_password(user_id, new)
+
     async def teams(self, user_id: uuid.UUID) -> list[tuple[Team, Role]]:
         async with self._sessions() as db:
             rows = await db.execute(

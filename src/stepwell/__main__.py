@@ -1,30 +1,23 @@
-"""Command line: stepwell migrate | serve | create-team NAME."""
+"""Command line: stepwell migrate | serve | reset-password EMAIL."""
 
 import argparse
 import asyncio
-import uuid
+import secrets
 
 import uvicorn
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from . import database
-from .accounts import keys
+from .accounts.service import Accounts
 from .api.app import create_app
 from .config import Settings
-from .engine.models import KeyScope, Team
 
 
-async def _create_team(settings: Settings, name: str) -> None:
+async def _reset_password(settings: Settings, email: str) -> None:
     db = create_async_engine(settings.database_url.get_secret_value())
-    sessions = database.sessions(db)
-    team = uuid.uuid7()
-    async with sessions.begin() as s:
-        s.add(Team(id=team, name=name))
-    for scope in KeyScope:
-        _, key = await keys.create_key(
-            sessions, team, f"first {scope} key", scope, by="command line"
-        )
-        print(f"{scope}: {key}")
+    password = secrets.token_urlsafe(16)
+    await Accounts(database.sessions(db)).reset_password(email, password)
+    print(f"New password for {email}: {password}")
     await db.dispose()
 
 
@@ -39,16 +32,18 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("migrate", help="create or update the database tables")
     commands.add_parser("serve", help="run the API")
-    commands.add_parser("create-team", help="add a team and print its keys").add_argument("name")
+    reset = commands.add_parser("reset-password", help="give a person a new password")
+    reset.add_argument("email")
     args = parser.parse_args()
     settings = Settings()  # type: ignore[call-arg]  # read from the environment
     if args.command == "migrate":
         asyncio.run(_migrate(settings))
-    elif args.command == "create-team":
-        asyncio.run(_create_team(settings, args.name))
+    elif args.command == "reset-password":
+        asyncio.run(_reset_password(settings, args.email))
     else:
         db = create_async_engine(settings.database_url.get_secret_value(), pool_pre_ping=True)
-        uvicorn.run(create_app(db), host=settings.host, port=settings.port)
+        app = create_app(db, secure_cookies=settings.secure_cookies)
+        uvicorn.run(app, host=settings.host, port=settings.port)
 
 
 if __name__ == "__main__":

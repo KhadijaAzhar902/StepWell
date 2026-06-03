@@ -10,3 +10,5 @@ class Settings(BaseSettings):
     database_url: SecretStr
     host: str = "127.0.0.1"
     port: int = 8000
+    # Turn off only to try Stepwell over plain HTTP on your own machine.
+    secure_cookies: bool = True
