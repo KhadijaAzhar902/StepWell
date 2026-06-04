@@ -13,7 +13,7 @@ from .. import database
 from ..accounts.service import Accounts
 from ..engine.service import LEASE, Engine
 from ..errors import ConflictError, DeniedError, NotFoundError, SlowDownError
-from . import runs, worker
+from . import accounts, runs, worker
 
 
 def create_app(
@@ -29,7 +29,7 @@ def create_app(
     app.state.engine = Engine(app.state.sessions, lease)
     app.state.accounts = Accounts(app.state.sessions)
     app.state.secure_cookies = secure_cookies
-    for router in (runs.router, worker.router):
+    for router in (accounts.router, runs.router, worker.router):
         app.include_router(router)
 
     def answer(error: type[Exception], status: int) -> None:

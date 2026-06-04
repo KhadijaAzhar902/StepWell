@@ -6,6 +6,7 @@ from typing import Annotated, Any, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue
 
+from ..accounts.models import Role
 from ..engine.models import Run, RunStatus, Step, StepKind, StepStatus
 from ..engine.rules import Outcome, Resolution
 from ..engine.service import Work
@@ -206,3 +207,34 @@ class WorkOut(BaseModel):
             model_call=call,
             lease_seconds=lease.total_seconds(),
         )
+
+
+type Label = Annotated[Note, Field(min_length=1, max_length=100)]
+type Email = Annotated[Note, Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=254)]
+type NewPassword = Annotated[str, Field(min_length=12, max_length=200)]
+type AnyPassword = Annotated[str, Field(max_length=200)]
+
+
+class SignUpIn(In):
+    email: Email
+    name: Label
+    password: NewPassword
+    team: Label | None = None
+    invitation: Label | None = None
+
+
+class SignInIn(In):
+    email: Email
+    password: AnyPassword
+
+
+class TeamOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    role: Role
+
+
+class MeOut(BaseModel):
+    email: str
+    name: str
+    teams: list[TeamOut]
