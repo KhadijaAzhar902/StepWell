@@ -84,3 +84,15 @@ async def test_password_guessing_is_slowed_down(browser: Open) -> None:
 
     codes = await asyncio.gather(*(guess() for _ in range(13)))
     assert sorted(codes) == [403] * 10 + [429] * 3
+
+
+async def test_changing_a_password_signs_out_other_browsers(browser: Open) -> None:
+    here, there = await browser(), await browser()
+    await here.sign_up("sam@example.com")
+    body = {"email": "sam@example.com", "password": PASSWORD}
+    assert (await there("POST", "/v1/sign-in", **body)).is_success
+    new = "a different long password"
+    assert (await here("POST", "/v1/me/password", old="wrong", new=new)).status_code == 403
+    assert (await here("POST", "/v1/me/password", old=PASSWORD, new=new)).is_success
+    assert (await here("GET", "/v1/me")).is_success
+    assert (await there("GET", "/v1/me")).status_code == 401

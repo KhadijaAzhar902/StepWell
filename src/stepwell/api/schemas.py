@@ -228,6 +228,11 @@ class SignInIn(In):
     password: AnyPassword
 
 
+class PasswordIn(In):
+    old: AnyPassword
+    new: NewPassword
+
+
 class TeamOut(BaseModel):
     id: uuid.UUID
     name: str

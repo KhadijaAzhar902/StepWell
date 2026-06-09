@@ -55,3 +55,15 @@ async def me(user: SignedIn, accounts: AccountsDep) -> s.MeOut:
         name=user.name,
         teams=[s.TeamOut(id=team.id, name=team.name, role=role) for team, role in teams],
     )
+
+
+@router.post("/me/password", status_code=204)
+async def change_password(
+    body: s.PasswordIn,
+    user: SignedIn,
+    request: Request,
+    response: Response,
+    accounts: AccountsDep,
+) -> None:
+    token = await accounts.change_password(user.id, old=body.old, new=body.new)
+    _set_cookie(request, response, token)
