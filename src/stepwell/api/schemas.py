@@ -233,6 +233,10 @@ class PasswordIn(In):
     new: NewPassword
 
 
+class TeamIn(In):
+    name: Label
+
+
 class TeamOut(BaseModel):
     id: uuid.UUID
     name: str
@@ -243,3 +247,14 @@ class MeOut(BaseModel):
     email: str
     name: str
     teams: list[TeamOut]
+
+
+class RoleIn(In):
+    role: Role
+
+
+class MemberOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    email: str
+    role: Role

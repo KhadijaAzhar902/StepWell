@@ -1,10 +1,13 @@
 """Signing in and managing teams."""
 
+import uuid
+
 from fastapi import APIRouter, Request, Response
 
+from ..accounts.models import Role
 from ..accounts.service import SESSION
 from . import schemas as s
-from .access import COOKIE, AccountsDep, SignedIn
+from .access import COOKIE, AccountsDep, Admin, SignedIn, Viewer
 
 router = APIRouter(prefix="/v1", tags=["accounts"])
 
@@ -67,3 +70,29 @@ async def change_password(
 ) -> None:
     token = await accounts.change_password(user.id, old=body.old, new=body.new)
     _set_cookie(request, response, token)
+
+
+@router.post("/teams", status_code=201)
+async def create_team(body: s.TeamIn, user: SignedIn, accounts: AccountsDep) -> s.TeamOut:
+    team = await accounts.create_team(user.id, user.email, body.name)
+    return s.TeamOut(id=team.id, name=team.name, role=Role.ADMIN)
+
+
+@router.get("/members")
+async def members(caller: Viewer, accounts: AccountsDep) -> list[s.MemberOut]:
+    return [
+        s.MemberOut(id=user.id, name=user.name, email=user.email, role=role)
+        for user, role in await accounts.members(caller.team_id)
+    ]
+
+
+@router.put("/members/{user_id}", status_code=204)
+async def change_role(
+    user_id: uuid.UUID, body: s.RoleIn, caller: Admin, accounts: AccountsDep
+) -> None:
+    await accounts.change_role(caller.team_id, user_id, body.role, by=caller.name)
+
+
+@router.delete("/members/{user_id}", status_code=204)
+async def remove_member(user_id: uuid.UUID, caller: Admin, accounts: AccountsDep) -> None:
+    await accounts.change_role(caller.team_id, user_id, None, by=caller.name)
