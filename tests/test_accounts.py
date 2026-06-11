@@ -55,6 +55,11 @@ async def browser(db: AsyncEngine) -> AsyncIterator[Open]:
         await http.aclose()
 
 
+async def join(admin: Browser, new: Browser, email: str, role: str) -> None:
+    token = (await admin("POST", "/v1/invitations", email=email, role=role)).json()["token"]
+    assert (await new.sign_up(email, invitation=token)).is_success
+
+
 async def test_sign_up_in_and_out(browser: Open) -> None:
     sam = await browser()
     r = await sam.sign_up("Sam@Example.com", team="Acme")
@@ -96,3 +101,35 @@ async def test_changing_a_password_signs_out_other_browsers(browser: Open) -> No
     assert (await here("POST", "/v1/me/password", old=PASSWORD, new=new)).is_success
     assert (await here("GET", "/v1/me")).is_success
     assert (await there("GET", "/v1/me")).status_code == 401
+
+
+async def test_an_invitation_works_once_and_only_for_its_email(browser: Open) -> None:
+    admin, sam, eve = [await browser() for _ in range(3)]
+    await admin.sign_up("admin@example.com", team="Acme")
+    body = {"email": "Sam@example.com", "role": "viewer"}
+    token = (await admin("POST", "/v1/invitations", **body)).json()["token"]
+    seen = (await sam("POST", "/v1/invitations/look-up", token=token)).json()
+    assert seen == {"team": "Acme", "email": "sam@example.com", "role": "viewer"}
+    assert (await eve.sign_up("eve@example.com", invitation=token)).status_code == 403
+    assert (await eve.sign_up("eve@example.com")).is_success, "the failure must leave no account"
+    assert (await eve("POST", "/v1/invitations/accept", token=token)).status_code == 403
+    assert (await sam.sign_up("sam@example.com")).is_success
+    assert (await sam("POST", "/v1/invitations/accept", token=token)).is_success
+    assert (await sam("POST", "/v1/invitations/accept", token=token)).status_code == 403
+    assert len((await sam("GET", "/v1/me")).json()["teams"]) == 2
+
+
+async def test_a_team_always_keeps_an_admin(browser: Open) -> None:
+    a, b = await browser(), await browser()
+    await a.sign_up("a@example.com")
+    await join(a, b, "b@example.com", "admin")
+    ids = {m["email"]: m["id"] for m in (await a("GET", "/v1/members")).json()}
+    codes = await asyncio.gather(
+        *(
+            p("PUT", f"/v1/members/{ids[p_id]}", role="viewer")
+            for p, p_id in ((a, "b@example.com"), (b, "a@example.com"))
+        )
+    )
+    assert sorted(r.status_code for r in codes)[0] == 204
+    roles = [m["role"] for m in (await a("GET", "/v1/members")).json()]
+    assert roles.count("admin") == 1

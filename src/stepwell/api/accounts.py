@@ -96,3 +96,35 @@ async def change_role(
 @router.delete("/members/{user_id}", status_code=204)
 async def remove_member(user_id: uuid.UUID, caller: Admin, accounts: AccountsDep) -> None:
     await accounts.change_role(caller.team_id, user_id, None, by=caller.name)
+
+
+@router.get("/invitations", response_model=list[s.InvitationOut])
+async def invitations(caller: Admin, accounts: AccountsDep) -> object:
+    return await accounts.invitations(caller.team_id)
+
+
+@router.post("/invitations", status_code=201)
+async def invite(body: s.InvitationIn, caller: Admin, accounts: AccountsDep) -> s.NewInvitationOut:
+    invitation, token = await accounts.invite(
+        caller.team_id, email=body.email, role=body.role, by=caller.name
+    )
+    shown = s.InvitationOut.model_validate(invitation).model_dump()
+    return s.NewInvitationOut(**shown, token=token)
+
+
+@router.delete("/invitations/{invitation_id}", status_code=204)
+async def withdraw_invitation(
+    invitation_id: uuid.UUID, caller: Admin, accounts: AccountsDep
+) -> None:
+    await accounts.withdraw_invitation(caller.team_id, invitation_id, by=caller.name)
+
+
+@router.post("/invitations/look-up")
+async def look_up_invitation(body: s.TokenIn, accounts: AccountsDep) -> s.InvitedToOut:
+    team, invitation = await accounts.look_up_invitation(body.token)
+    return s.InvitedToOut(team=team.name, email=invitation.email, role=Role(invitation.role))
+
+
+@router.post("/invitations/accept", status_code=204)
+async def accept_invitation(body: s.TokenIn, user: SignedIn, accounts: AccountsDep) -> None:
+    await accounts.accept_invitation(user.id, user.email, body.token)

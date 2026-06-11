@@ -258,3 +258,29 @@ class MemberOut(BaseModel):
     name: str
     email: str
     role: Role
+
+
+class InvitationIn(In):
+    email: Email
+    role: Role
+
+
+class InvitationOut(Out):
+    id: uuid.UUID
+    email: str
+    role: Role
+    expires_at: datetime
+
+
+class NewInvitationOut(InvitationOut):
+    token: str
+
+
+class TokenIn(In):
+    token: Label
+
+
+class InvitedToOut(BaseModel):
+    team: str
+    email: str
+    role: Role
