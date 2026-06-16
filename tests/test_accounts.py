@@ -1,6 +1,7 @@
 """Signing in, roles, invitations and keys, through the HTTP API."""
 
 import asyncio
+import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 
@@ -103,6 +104,26 @@ async def test_changing_a_password_signs_out_other_browsers(browser: Open) -> No
     assert (await there("GET", "/v1/me")).status_code == 401
 
 
+async def test_each_role_can_do_only_its_part(browser: Open) -> None:
+    admin, approver, viewer = [await browser() for _ in range(3)]
+    await admin.sign_up("admin@example.com")
+    await join(admin, approver, "approver@example.com", "approver")
+    await join(admin, viewer, "viewer@example.com", "viewer")
+    step = f"/v1/steps/{uuid.uuid7()}/decision"
+    for person, runs, decide, manage in (
+        (viewer, 200, 403, 403),
+        (approver, 200, 404, 403),
+        (admin, 200, 404, 200),
+    ):
+        assert (await person("GET", "/v1/runs")).status_code == runs
+        assert (await person("POST", step, approve=True)).status_code == decide
+        assert (await person("GET", "/v1/keys")).status_code == manage
+    stranger = await browser()
+    await stranger.sign_up("stranger@example.com")
+    stranger.team = admin.team
+    assert (await stranger("GET", "/v1/runs")).status_code == 404
+
+
 async def test_an_invitation_works_once_and_only_for_its_email(browser: Open) -> None:
     admin, sam, eve = [await browser() for _ in range(3)]
     await admin.sign_up("admin@example.com", team="Acme")
@@ -133,3 +154,11 @@ async def test_a_team_always_keeps_an_admin(browser: Open) -> None:
     assert sorted(r.status_code for r in codes)[0] == 204
     roles = [m["role"] for m in (await a("GET", "/v1/members")).json()]
     assert roles.count("admin") == 1
+
+
+async def test_other_sites_cannot_use_the_cookie(browser: Open) -> None:
+    sam = await browser()
+    await sam.sign_up("sam@example.com")
+    headers = {"Stepwell-Team": sam.team}
+    r = await sam.http.post("/v1/keys", json={"name": "x", "scope": "manage"}, headers=headers)
+    assert r.status_code == 403

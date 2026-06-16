@@ -7,7 +7,7 @@ from typing import Annotated, Any, Self
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue
 
 from ..accounts.models import Role
-from ..engine.models import Run, RunStatus, Step, StepKind, StepStatus
+from ..engine.models import KeyScope, Run, RunStatus, Step, StepKind, StepStatus
 from ..engine.rules import Outcome, Resolution
 from ..engine.service import Work
 
@@ -284,3 +284,19 @@ class InvitedToOut(BaseModel):
     team: str
     email: str
     role: Role
+
+
+class KeyIn(In):
+    name: Label
+    scope: KeyScope
+
+
+class KeyOut(Out):
+    id: uuid.UUID
+    name: str
+    scope: KeyScope
+    created_at: datetime
+
+
+class NewKeyOut(KeyOut):
+    secret: str

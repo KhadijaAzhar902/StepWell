@@ -4,8 +4,10 @@ import uuid
 
 from fastapi import APIRouter, Request, Response
 
+from ..accounts import keys
 from ..accounts.models import Role
 from ..accounts.service import SESSION
+from ..engine.models import ApiKey
 from . import schemas as s
 from .access import COOKIE, AccountsDep, Admin, SignedIn, Viewer
 
@@ -128,3 +130,21 @@ async def look_up_invitation(body: s.TokenIn, accounts: AccountsDep) -> s.Invite
 @router.post("/invitations/accept", status_code=204)
 async def accept_invitation(body: s.TokenIn, user: SignedIn, accounts: AccountsDep) -> None:
     await accounts.accept_invitation(user.id, user.email, body.token)
+
+
+@router.get("/keys", response_model=list[s.KeyOut])
+async def list_keys(caller: Admin, request: Request) -> list[ApiKey]:
+    return await keys.list_keys(request.app.state.sessions, caller.team_id)
+
+
+@router.post("/keys", status_code=201)
+async def create_key(body: s.KeyIn, caller: Admin, request: Request) -> s.NewKeyOut:
+    key, secret = await keys.create_key(
+        request.app.state.sessions, caller.team_id, body.name, body.scope, by=caller.name
+    )
+    return s.NewKeyOut(**s.KeyOut.model_validate(key).model_dump(), secret=secret)
+
+
+@router.delete("/keys/{key_id}", status_code=204)
+async def revoke_key(key_id: uuid.UUID, caller: Admin, request: Request) -> None:
+    await keys.revoke_key(request.app.state.sessions, caller.team_id, key_id, by=caller.name)
