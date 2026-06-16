@@ -1,9 +1,11 @@
 """Signing in and managing teams."""
 
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Query, Request, Response
 
+from .. import audit
 from ..accounts import keys
 from ..accounts.models import Role
 from ..accounts.service import SESSION
@@ -148,3 +150,15 @@ async def create_key(body: s.KeyIn, caller: Admin, request: Request) -> s.NewKey
 @router.delete("/keys/{key_id}", status_code=204)
 async def revoke_key(key_id: uuid.UUID, caller: Admin, request: Request) -> None:
     await keys.revoke_key(request.app.state.sessions, caller.team_id, key_id, by=caller.name)
+
+
+@router.get("/audit", response_model=list[s.AuditOut])
+async def audit_log(
+    caller: Admin,
+    request: Request,
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
+    before: uuid.UUID | None = None,
+) -> list[audit.AuditEntry]:
+    return await audit.recent(
+        request.app.state.sessions, caller.team_id, limit=limit, before=before
+    )

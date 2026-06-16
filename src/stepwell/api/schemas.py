@@ -300,3 +300,12 @@ class KeyOut(Out):
 
 class NewKeyOut(KeyOut):
     secret: str
+
+
+class AuditOut(Out):
+    id: uuid.UUID
+    actor: str
+    action: str
+    target: str
+    details: dict[str, Any]
+    created_at: datetime

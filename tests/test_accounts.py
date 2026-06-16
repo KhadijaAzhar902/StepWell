@@ -156,6 +156,26 @@ async def test_a_team_always_keeps_an_admin(browser: Open) -> None:
     assert roles.count("admin") == 1
 
 
+async def test_keys_can_be_revoked_and_are_audited(browser: Open) -> None:
+    admin = await browser()
+    await admin.sign_up("admin@example.com")
+    key = (await admin("POST", "/v1/keys", name="ci", scope="manage")).json()
+    program = await browser()
+    program.http.headers["Authorization"] = f"Bearer {key['secret']}"
+    assert (await program("GET", "/v1/runs")).is_success
+    assert (await program("GET", "/v1/keys")).status_code == 403, "a key must not make more keys"
+    [listed] = (await admin("GET", "/v1/keys")).json()
+    assert "secret" not in listed
+    assert (await admin("DELETE", f"/v1/keys/{key['id']}")).is_success
+    assert (await program("GET", "/v1/runs")).status_code == 401
+    log = (await admin("GET", "/v1/audit")).json()
+    assert [(e["actor"], e["action"]) for e in log] == [
+        ("admin@example.com", "key.revoked"),
+        ("admin@example.com", "key.created"),
+        ("admin@example.com", "team.created"),
+    ]
+
+
 async def test_other_sites_cannot_use_the_cookie(browser: Open) -> None:
     sam = await browser()
     await sam.sign_up("sam@example.com")
