@@ -182,3 +182,27 @@ async def test_other_sites_cannot_use_the_cookie(browser: Open) -> None:
     headers = {"Stepwell-Team": sam.team}
     r = await sam.http.post("/v1/keys", json={"name": "x", "scope": "manage"}, headers=headers)
     assert r.status_code == 403
+
+
+async def test_every_route_needs_a_caller_unless_listed_here(db: AsyncEngine) -> None:
+    public = {
+        *("/healthz", "/readyz", "/v1/sign-up", "/v1/sign-in", "/v1/sign-out"),
+        "/v1/invitations/look-up",
+    }
+    app = create_app(db)
+    transport = httpx.ASGITransport(app)
+    checked = 0
+    async with httpx.AsyncClient(transport=transport, base_url="https://test") as http:
+        for path, operations in app.openapi()["paths"].items():
+            for method in operations:
+                if path in public:
+                    continue
+                url = path.replace("{", "").replace("}", "")
+                url = "/".join(
+                    str(uuid.uuid7()) if part.endswith("_id") else part for part in url.split("/")
+                )
+                headers = {"X-Stepwell": "1", "Stepwell-Team": str(uuid.uuid7())}
+                r = await http.request(method.upper(), url, headers=headers, json={})
+                assert r.status_code == 401, (method, path, r.text)
+                checked += 1
+    assert checked > 20
