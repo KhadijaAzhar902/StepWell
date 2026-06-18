@@ -12,7 +12,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from .. import audit
+from .. import audit, usage
 from ..errors import ConflictError, NotFoundError
 from . import rules
 from .models import FINAL, SETTLED, Agent, Run, RunStatus, Step, StepKind, StepStatus
@@ -123,6 +123,8 @@ class Engine:
             )
             found = Run.id == run_id if run_id else Run.request_key == request_key
             run = (await db.scalars(select(Run).where(Run.team_id == team_id, found))).one()
+            if run_id:
+                await usage.add(db, team_id, agent, runs=1)
             if (run.agent_name, run.input) != (agent, input):
                 raise ConflictError("this request key was used for a different run")
             return run

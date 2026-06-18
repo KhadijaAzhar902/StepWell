@@ -3,7 +3,8 @@
 from alembic import context
 
 import stepwell.accounts.models
-import stepwell.audit  # noqa: F401 - registers its table
+import stepwell.audit
+import stepwell.usage  # noqa: F401 - these imports register the tables
 from stepwell.engine.models import Base
 
 context.configure(connection=context.config.attributes["connection"], target_metadata=Base.metadata)
