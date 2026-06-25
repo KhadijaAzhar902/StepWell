@@ -1,7 +1,7 @@
 """What the API accepts and returns."""
 
 import uuid
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Annotated, Any, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue
@@ -309,3 +309,24 @@ class AuditOut(Out):
     target: str
     details: dict[str, Any]
     created_at: datetime
+
+
+class UsageOut(Out):
+    day: date
+    agent_name: str
+    runs: int
+    model_calls: int
+    tool_calls: int
+    input_tokens: int
+    output_tokens: int
+
+
+class MonthOut(Out):
+    tokens: int
+    limit: int | None
+    paused: bool
+    days: list[UsageOut]
+
+
+class LimitIn(In):
+    monthly_tokens: Annotated[int, Field(ge=0, le=10**15)] | None

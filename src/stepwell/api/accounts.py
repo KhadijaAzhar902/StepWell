@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Request, Response
 
-from .. import audit
+from .. import audit, usage
 from ..accounts import keys
 from ..accounts.models import Role
 from ..accounts.service import SESSION
@@ -161,4 +161,16 @@ async def audit_log(
 ) -> list[audit.AuditEntry]:
     return await audit.recent(
         request.app.state.sessions, caller.team_id, limit=limit, before=before
+    )
+
+
+@router.get("/usage", response_model=s.MonthOut)
+async def this_month(caller: Viewer, request: Request) -> usage.Month:
+    return await usage.this_month(request.app.state.sessions, caller.team_id)
+
+
+@router.put("/limits", status_code=204)
+async def set_limit(body: s.LimitIn, caller: Admin, request: Request) -> None:
+    await usage.set_limit(
+        request.app.state.sessions, caller.team_id, body.monthly_tokens, by=caller.name
     )
