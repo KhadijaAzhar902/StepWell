@@ -134,6 +134,9 @@ class Engine:
     ) -> Work | None:
         """Give a worker the next step of the run that has waited longest.
 
+        A team that has used up its monthly limit gets nothing until next month
+        or until the limit is raised. Its runs wait where they are.
+
         The worker chooses the lease id. If the reply is lost, asking again with
         the same id returns the same step instead of leaving it in doubt.
         """
@@ -147,6 +150,8 @@ class Engine:
                 return await self._current(db, held, lease_id, await _now(db))
         while True:
             async with self._sessions.begin() as db:
+                if await usage.limit_reached(db, team_id):
+                    return None
                 now = await _now(db)
                 run = await db.scalar(
                     select(Run)
@@ -199,7 +204,16 @@ class Engine:
             )
             step.input_tokens += input_tokens
             step.output_tokens += output_tokens
-            if carry_on and not more:
+            await usage.add(
+                db,
+                team_id,
+                run.agent_name,
+                model_calls=int(step.kind == StepKind.MODEL),
+                tool_calls=int(step.kind == StepKind.TOOL),
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+            )
+            if carry_on and (not more or await usage.limit_reached(db, team_id)):
                 run.status, run.lease_id, run.available_at = RunStatus.QUEUED, None, now
                 return None
             return self._advance(db, run, agent, steps, now) if carry_on else None
