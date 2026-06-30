@@ -213,10 +213,10 @@ class Engine:
                 input_tokens=input_tokens,
                 output_tokens=output_tokens,
             )
-            if carry_on and (not more or await usage.limit_reached(db, team_id)):
-                run.status, run.lease_id, run.available_at = RunStatus.QUEUED, None, now
+            if not carry_on:
                 return None
-            return self._advance(db, run, agent, steps, now) if carry_on else None
+            pause = not more or await usage.limit_reached(db, team_id)
+            return self._advance(db, run, agent, steps, now, pause=pause)
 
     async def heartbeat(self, team_id: uuid.UUID, run_id: uuid.UUID, lease_id: uuid.UUID) -> bool:
         """Keep a lease alive. False means the worker must stop."""
@@ -307,10 +307,17 @@ class Engine:
             return [(step, run) for step, run in rows]
 
     def _advance(
-        self, db: AsyncSession, run: Run, agent: Agent, steps: list[Step], now: datetime
+        self,
+        db: AsyncSession,
+        run: Run,
+        agent: Agent,
+        steps: list[Step],
+        now: datetime,
+        *,
+        pause: bool = False,
     ) -> Work | None:
         known = len(steps)
-        step = rules.advance(run, steps, agent, now)
+        step = rules.advance(run, steps, agent, now, pause=pause)
         db.add_all(steps[known:])
         return self._work(run, agent, steps, step, now) if step else None
 

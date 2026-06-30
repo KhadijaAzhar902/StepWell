@@ -48,3 +48,21 @@ async def test_a_team_pauses_at_its_limit(engine: Engine, team: uuid.UUID, db: A
     assert work is not None and work.step.name == "look", "the run continues where it paused"
     steps = (await engine.get_run(team, run.id))[1]
     assert [s.status for s in steps] == [StepStatus.SUCCEEDED, StepStatus.STARTED]
+
+
+async def test_a_final_answer_is_delivered_even_at_the_limit(
+    engine: Engine, team: uuid.UUID, db: AsyncEngine
+) -> None:
+    agent = await engine.register_agent(
+        team, name="a", model="m", instructions="", tools=[], max_turns=9
+    )
+    run = await engine.create_run(team, agent="a", input="x")
+    lease = uuid.uuid7()
+    work = await engine.claim(team, [agent.id], lease)
+    assert work is not None
+    await usage.set_limit(database.sessions(db), team, 1, by="sam")
+    answer = {"stop_reason": "end_turn", "content": [{"type": "text", "text": "Hi"}]}
+    done = Outcome.SUCCEEDED
+    await engine.report(team, work.step.id, lease, done, output=answer, output_tokens=5)
+    run, _ = await engine.get_run(team, run.id)
+    assert (run.status, run.output) == ("completed", "Hi")

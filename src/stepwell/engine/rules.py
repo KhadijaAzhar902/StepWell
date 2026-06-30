@@ -32,47 +32,22 @@ class Resolution(StrEnum):
     GIVE_UP = "give_up"
 
 
-def advance(run: Run, steps: list[Step], agent: Agent, now: datetime) -> Step | None:
+def advance(
+    run: Run, steps: list[Step], agent: Agent, now: datetime, *, pause: bool = False
+) -> Step | None:
     """Start and return the next step, or return None if the run must stop.
 
     New steps are appended to ``steps``. When None is returned the run has
-    finished or is waiting for a person.
+    finished, is waiting for a person or, if ``pause`` was set, is back in the
+    queue with nothing started.
     """
-    last = next((s for s in reversed(steps) if s.kind == StepKind.MODEL), None)
-    if last is None:
-        return _start(run, _add_model_step(run, steps, agent, now), now)
-    if last.status == StepStatus.READY:
-        return _start(run, last, now)
-    if last.status != StepStatus.SUCCEEDED or last.output is None:
-        _finish(run, RunStatus.FAILED, now, error=last.error or "the model call failed")
+    step = _next(run, steps, agent, now)
+    if step is None:
         return None
-
-    reason = last.output.get("stop_reason")
-    content = last.output.get("content", [])
-    if reason in ("end_turn", "stop_sequence"):
-        text = "".join(b.get("text", "") for b in content if b.get("type") == "text")
-        _finish(run, RunStatus.COMPLETED, now, output=text)
+    if pause:
+        run.status, run.lease_id, run.available_at = RunStatus.QUEUED, None, now
         return None
-    if reason not in ("tool_use", "pause_turn"):
-        _finish(run, RunStatus.FAILED, now, error=f"the model stopped early: {reason}")
-        return None
-
-    calls = [b for b in content if b.get("type") == "tool_use"] if reason == "tool_use" else []
-    turn = [_tool_step(run, steps, agent, call, now) for call in calls]
-    # With one action in doubt, taking further actions could make things worse.
-    if not any(s.status == StepStatus.UNKNOWN for s in turn):
-        ready = next((s for s in turn if s.status == StepStatus.READY), None)
-        if ready is not None:
-            return _start(run, ready, now)
-    if any(s.status not in SETTLED for s in turn):
-        run.status = RunStatus.WAITING
-        run.lease_id = None
-        return None
-
-    if sum(s.kind == StepKind.MODEL for s in steps) >= agent.max_turns:
-        _finish(run, RunStatus.FAILED, now, error=f"stopped after {agent.max_turns} turns")
-        return None
-    return _start(run, _add_model_step(run, steps, agent, now), now)
+    return _start(run, step, now)
 
 
 def recover(steps: Sequence[Step], agent: Agent, now: datetime) -> None:
@@ -186,6 +161,45 @@ def conversation(run: Run, steps: Sequence[Step]) -> list[dict[str, Any]]:
         if calls and all(i in results and results[i].status in SETTLED for i in calls):
             messages.append({"role": "user", "content": [_tool_result(results[i]) for i in calls]})
     return messages
+
+
+def _next(run: Run, steps: list[Step], agent: Agent, now: datetime) -> Step | None:
+    """Find the next step, or finish the run or leave it waiting for a person."""
+    last = next((s for s in reversed(steps) if s.kind == StepKind.MODEL), None)
+    if last is None:
+        return _add_model_step(run, steps, agent, now)
+    if last.status == StepStatus.READY:
+        return last
+    if last.status != StepStatus.SUCCEEDED or last.output is None:
+        _finish(run, RunStatus.FAILED, now, error=last.error or "the model call failed")
+        return None
+
+    reason = last.output.get("stop_reason")
+    content = last.output.get("content", [])
+    if reason in ("end_turn", "stop_sequence"):
+        text = "".join(b.get("text", "") for b in content if b.get("type") == "text")
+        _finish(run, RunStatus.COMPLETED, now, output=text)
+        return None
+    if reason not in ("tool_use", "pause_turn"):
+        _finish(run, RunStatus.FAILED, now, error=f"the model stopped early: {reason}")
+        return None
+
+    calls = [b for b in content if b.get("type") == "tool_use"] if reason == "tool_use" else []
+    turn = [_tool_step(run, steps, agent, call, now) for call in calls]
+    # With one action in doubt, taking further actions could make things worse.
+    if not any(s.status == StepStatus.UNKNOWN for s in turn):
+        ready = next((s for s in turn if s.status == StepStatus.READY), None)
+        if ready is not None:
+            return ready
+    if any(s.status not in SETTLED for s in turn):
+        run.status = RunStatus.WAITING
+        run.lease_id = None
+        return None
+
+    if sum(s.kind == StepKind.MODEL for s in steps) >= agent.max_turns:
+        _finish(run, RunStatus.FAILED, now, error=f"stopped after {agent.max_turns} turns")
+        return None
+    return _add_model_step(run, steps, agent, now)
 
 
 def _tool_result(step: Step) -> dict[str, Any]:
