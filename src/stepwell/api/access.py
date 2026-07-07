@@ -26,6 +26,12 @@ class Caller:
     name: str
 
 
+def _within_limit(request: Request, team_id: uuid.UUID) -> uuid.UUID:
+    if not request.app.state.rate_limit.allows(team_id):
+        raise HTTPException(429, "Too many requests. Slow down a little.", {"Retry-After": "1"})
+    return team_id
+
+
 def get_engine(request: Request) -> Engine:
     engine: Engine = request.app.state.engine
     return engine
@@ -70,7 +76,7 @@ def _person(needed: Role, *, keys: bool) -> Callable[..., Awaitable[Caller]]:
             raise HTTPException(404, "Team not found.")
         if not role.includes(needed):
             raise HTTPException(403, f"This needs the {needed} role.")
-        return Caller(stepwell_team, user.email)
+        return Caller(_within_limit(request, stepwell_team), user.email)
 
     return check
 
@@ -83,7 +89,7 @@ async def _from_key(
         raise HTTPException(401, "A valid API key is required.", {"WWW-Authenticate": "Bearer"})
     if key.scope != scope:
         raise HTTPException(403, f"This needs a key with the {scope} scope.")
-    return Caller(key.team_id, f"key: {key.name}")
+    return Caller(_within_limit(request, key.team_id), f"key: {key.name}")
 
 
 type EngineDep = Annotated[Engine, Depends(get_engine)]

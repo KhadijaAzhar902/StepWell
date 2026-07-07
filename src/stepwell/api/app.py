@@ -14,6 +14,7 @@ from ..accounts.service import Accounts
 from ..engine.service import LEASE, Engine
 from ..errors import ConflictError, DeniedError, NotFoundError, SlowDownError
 from . import accounts, runs, worker
+from .rate_limit import RateLimit
 
 
 def create_app(
@@ -29,6 +30,7 @@ def create_app(
     app.state.engine = Engine(app.state.sessions, lease)
     app.state.accounts = Accounts(app.state.sessions)
     app.state.secure_cookies = secure_cookies
+    app.state.rate_limit = RateLimit(per_second=100, burst=200)
     for router in (accounts.router, runs.router, worker.router):
         app.include_router(router)
 
