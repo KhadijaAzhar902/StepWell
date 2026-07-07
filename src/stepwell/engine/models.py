@@ -74,6 +74,8 @@ class Team(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
     name: Mapped[str]
     monthly_token_limit: Mapped[int | None] = mapped_column(BigInteger)
+    retention_days: Mapped[int | None]  # empty keeps finished runs for ever
+    slack_webhook: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 

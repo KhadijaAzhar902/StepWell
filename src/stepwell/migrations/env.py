@@ -3,6 +3,7 @@
 from alembic import context
 
 import stepwell.accounts.models
+import stepwell.alerts
 import stepwell.audit
 import stepwell.usage  # noqa: F401 - these imports register the tables
 from stepwell.engine.models import Base
