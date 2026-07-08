@@ -211,6 +211,10 @@ class WorkOut(BaseModel):
 
 type Label = Annotated[Note, Field(min_length=1, max_length=100)]
 type Email = Annotated[Note, Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=254)]
+# Only Slack's own address, so that nobody can make the server call internal services.
+type SlackWebhook = Annotated[
+    str, Field(pattern=r"^https://hooks\.slack\.com/services/[A-Za-z0-9/]+$", max_length=300)
+]
 type NewPassword = Annotated[str, Field(min_length=12, max_length=200)]
 type AnyPassword = Annotated[str, Field(max_length=200)]
 
@@ -330,3 +334,19 @@ class MonthOut(Out):
 
 class LimitIn(In):
     monthly_tokens: Annotated[int, Field(ge=0, le=10**15)] | None
+
+
+class SettingsIn(In):
+    """Only the settings that are sent are changed."""
+
+    name: Label = ""
+    monthly_token_limit: Annotated[int, Field(ge=0, le=10**15)] | None = None
+    retention_days: Annotated[int, Field(ge=1, le=3650)] | None = None
+    slack_webhook: SlackWebhook | None = None
+
+
+class SettingsOut(Out):
+    name: str
+    monthly_token_limit: int | None
+    retention_days: int | None
+    slack_connected: bool

@@ -176,6 +176,22 @@ async def test_keys_can_be_revoked_and_are_audited(browser: Open) -> None:
     ]
 
 
+async def test_settings_hide_the_slack_address(browser: Open) -> None:
+    admin = await browser()
+    await admin.sign_up("admin@example.com", team="Acme")
+    hook = "https://hooks.slack.com/services/T/B/secret"
+    r = await admin("PATCH", "/v1/settings", slack_webhook=hook, retention_days=30)
+    assert r.json() == {
+        "name": "Acme",
+        "monthly_token_limit": None,
+        "retention_days": 30,
+        "slack_connected": True,
+    }
+    assert "secret" not in (await admin("GET", "/v1/audit")).text
+    for bad in ("http://169.254.169.254/", "https://hooks.slack.com.evil.test/services/x"):
+        assert (await admin("PATCH", "/v1/settings", slack_webhook=bad)).status_code == 422
+
+
 async def test_other_sites_cannot_use_the_cookie(browser: Open) -> None:
     sam = await browser()
     await sam.sign_up("sam@example.com")

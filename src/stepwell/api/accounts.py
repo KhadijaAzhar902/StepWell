@@ -6,10 +6,10 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request, Response
 
 from .. import audit, usage
-from ..accounts import keys
+from ..accounts import keys, settings
 from ..accounts.models import Role
 from ..accounts.service import SESSION
-from ..engine.models import ApiKey
+from ..engine.models import ApiKey, Team
 from . import schemas as s
 from .access import COOKIE, AccountsDep, Admin, SignedIn, Viewer
 
@@ -169,8 +169,23 @@ async def this_month(caller: Viewer, request: Request) -> usage.Month:
     return await usage.this_month(request.app.state.sessions, caller.team_id)
 
 
-@router.put("/limits", status_code=204)
-async def set_limit(body: s.LimitIn, caller: Admin, request: Request) -> None:
-    await usage.set_limit(
-        request.app.state.sessions, caller.team_id, body.monthly_tokens, by=caller.name
+@router.get("/settings")
+async def get_settings(caller: Viewer, request: Request) -> s.SettingsOut:
+    return _settings(await settings.get(request.app.state.sessions, caller.team_id))
+
+
+@router.patch("/settings")
+async def change_settings(body: s.SettingsIn, caller: Admin, request: Request) -> s.SettingsOut:
+    changes = body.model_dump(exclude_unset=True)
+    return _settings(
+        await settings.change(request.app.state.sessions, caller.team_id, changes, by=caller.name)
+    )
+
+
+def _settings(team: Team) -> s.SettingsOut:
+    return s.SettingsOut(
+        name=team.name,
+        monthly_token_limit=team.monthly_token_limit,
+        retention_days=team.retention_days,
+        slack_connected=team.slack_webhook is not None,
     )

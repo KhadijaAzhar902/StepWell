@@ -9,7 +9,6 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import Mapped, mapped_column
 
-from . import audit
 from .engine.models import Base, Team
 
 _COUNTERS = ("runs", "model_calls", "tool_calls", "input_tokens", "output_tokens")
@@ -73,17 +72,6 @@ async def this_month(sessions: async_sessionmaker[AsyncSession], team_id: uuid.U
         )
         limit = await db.scalar(select(Team.monthly_token_limit).where(Team.id == team_id))
         return Month(await _tokens(db, team_id), limit, list(days))
-
-
-async def set_limit(
-    sessions: async_sessionmaker[AsyncSession], team_id: uuid.UUID, limit: int | None, *, by: str
-) -> None:
-    async with sessions.begin() as db:
-        team = await db.get_one(Team, team_id, with_for_update=True)
-        audit.record(
-            db, team_id, by, "limit.changed", team.name, old=team.monthly_token_limit, new=limit
-        )
-        team.monthly_token_limit = limit
 
 
 async def _tokens(db: AsyncSession, team_id: uuid.UUID) -> int:
