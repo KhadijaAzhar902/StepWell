@@ -12,7 +12,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from .. import audit, usage
+from .. import alerts, audit, usage
 from ..errors import ConflictError, NotFoundError
 from . import rules
 from .models import FINAL, SETTLED, Agent, Run, RunStatus, Step, StepKind, StepStatus
@@ -170,7 +170,7 @@ class Engine:
                 agent, steps = await _load(db, run)
                 rules.recover(steps, agent, now)
                 run.status, run.lease_id = RunStatus.RUNNING, lease_id
-                work = self._advance(db, run, agent, steps, now)
+                work = await self._advance(db, run, agent, steps, now)
                 if work is not None:
                     return work
             # That run finished or needs a person, so look for another.
@@ -216,7 +216,7 @@ class Engine:
             if not carry_on:
                 return None
             pause = not more or await usage.limit_reached(db, team_id)
-            return self._advance(db, run, agent, steps, now, pause=pause)
+            return await self._advance(db, run, agent, steps, now, pause=pause)
 
     async def heartbeat(self, team_id: uuid.UUID, run_id: uuid.UUID, lease_id: uuid.UUID) -> bool:
         """Keep a lease alive. False means the worker must stop."""
@@ -306,7 +306,7 @@ class Engine:
             )
             return [(step, run) for step, run in rows]
 
-    def _advance(
+    async def _advance(
         self,
         db: AsyncSession,
         run: Run,
@@ -319,6 +319,8 @@ class Engine:
         known = len(steps)
         step = rules.advance(run, steps, agent, now, pause=pause)
         db.add_all(steps[known:])
+        if run.status == RunStatus.WAITING:
+            await alerts.queue(db, steps, now)
         return self._work(run, agent, steps, step, now) if step else None
 
     async def _current(
