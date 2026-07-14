@@ -2,15 +2,17 @@
 
 import json
 import uuid
+from datetime import timedelta
 
 import httpx
-from sqlalchemy import func, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from stepwell import alerts, database
 from stepwell.accounts import settings
 from stepwell.alerts import Alert
-from stepwell.engine.models import Run
+from stepwell.cleanup import clean_up
+from stepwell.engine.models import Run, Step
 from stepwell.engine.rules import Outcome
 from stepwell.engine.service import Engine
 
@@ -79,3 +81,22 @@ async def test_decided_actions_are_not_announced(
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(slack)) as http:
         assert await alerts.send_due(sessions, http, "https://stepwell.test") == 2
+
+
+async def test_old_runs_are_deleted_only_when_the_team_asks(
+    engine: Engine, team: uuid.UUID, db: AsyncEngine
+) -> None:
+    sessions = database.sessions(db)
+    old, recent = [await waiting_run(engine, team) for _ in range(2)]
+    still_open = await waiting_run(engine, team)
+    for run, days in ((old, 31), (recent, 29)):
+        await engine.cancel(team, run.id, by="sam")
+        async with sessions.begin() as s:
+            finished = func.now() - timedelta(days=days)
+            await s.execute(update(Run).where(Run.id == run.id).values(finished_at=finished))
+    assert await clean_up(sessions) == 0
+    await settings.change(sessions, team, {"retention_days": 30}, by="sam")
+    assert await clean_up(sessions) == 1
+    assert {r.id for r in await engine.list_runs(team, limit=9)} == {recent.id, still_open.id}
+    async with sessions() as s:
+        assert await s.scalar(select(func.count()).where(Step.run_id == old.id)) == 0
