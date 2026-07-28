@@ -332,10 +332,6 @@ class MonthOut(Out):
     days: list[UsageOut]
 
 
-class LimitIn(In):
-    monthly_tokens: Annotated[int, Field(ge=0, le=10**15)] | None
-
-
 class SettingsIn(In):
     """Only the settings that are sent are changed."""
 

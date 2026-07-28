@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from .. import database
 from ..accounts.service import Accounts
+from ..background import background_jobs
 from ..engine.service import LEASE, Engine
 from ..errors import ConflictError, DeniedError, NotFoundError, SlowDownError
 from . import accounts, runs, worker
@@ -18,18 +19,19 @@ from .rate_limit import RateLimit
 
 
 def create_app(
-    db: AsyncEngine, *, lease: timedelta = LEASE, secure_cookies: bool = True
+    db: AsyncEngine, *, lease: timedelta = LEASE, public_url: str = "https://localhost"
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        yield
+        async with background_jobs(app.state.sessions, public_url):
+            yield
         await db.dispose()
 
     app = FastAPI(title="Stepwell", lifespan=lifespan)
     app.state.sessions = database.sessions(db)
     app.state.engine = Engine(app.state.sessions, lease)
     app.state.accounts = Accounts(app.state.sessions)
-    app.state.secure_cookies = secure_cookies
+    app.state.secure_cookies = public_url.startswith("https://")
     app.state.rate_limit = RateLimit(per_second=100, burst=200)
     for router in (accounts.router, runs.router, worker.router):
         app.include_router(router)
