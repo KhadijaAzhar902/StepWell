@@ -192,6 +192,24 @@ def test_model_failures_end_the_run_eventually() -> None:
     assert (s.run.status, s.run.error) == (RunStatus.FAILED, "overloaded")
 
 
+def test_a_failed_model_call_can_be_retried() -> None:
+    s = Scenario(tool("look", retry_safe=True))
+    look = s.calls("look")
+    assert look is not None
+    s.report(look, output={"content": "x"})
+    for _ in range(rules.MAX_ATTEMPTS):
+        step = s.claim()
+        assert step is not None
+        s.report(step, Outcome.UNCERTAIN, error="overloaded")
+    assert s.claim() is None and s.run.status == RunStatus.FAILED
+    rules.retry(s.run, s.steps, NOW)
+    assert (s.run.status, s.run.error, s.run.finished_at) == (RunStatus.QUEUED, None, None)
+    step = s.claim()
+    assert step is s.steps[-1] and step.attempt == 1, "it continues; the tool is not used again"
+    with pytest.raises(ConflictError):
+        rules.retry(s.run, s.steps, NOW)
+
+
 @pytest.mark.parametrize("reason", ["refusal", "max_tokens", "something_new"])
 def test_other_stop_reasons_fail_the_run(reason: str) -> None:
     s = Scenario()
@@ -199,6 +217,8 @@ def test_other_stop_reasons_fail_the_run(reason: str) -> None:
     assert step is not None
     s.report(step, output={"stop_reason": reason, "content": []})
     assert s.advance() is None and s.run.status == RunStatus.FAILED
+    rules.retry(s.run, s.steps, NOW)
+    assert s.claim() is step
 
 
 def test_turn_limit() -> None:

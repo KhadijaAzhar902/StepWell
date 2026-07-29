@@ -37,6 +37,11 @@ async def cancel_run(run_id: uuid.UUID, caller: Approver, engine: EngineDep) -> 
     return await engine.cancel(caller.team_id, run_id, by=caller.name)
 
 
+@router.post("/runs/{run_id}/retry", response_model=s.RunOut)
+async def retry_run(run_id: uuid.UUID, caller: Approver, engine: EngineDep) -> Run:
+    return await engine.retry(caller.team_id, run_id, by=caller.name)
+
+
 @router.get("/inbox")
 async def inbox(caller: Viewer, engine: EngineDep) -> list[s.InboxItem]:
     """Actions that need a person, longest waiting first."""

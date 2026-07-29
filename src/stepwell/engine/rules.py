@@ -20,6 +20,10 @@ MAX_ATTEMPTS = 5
 _BACKOFF = [timedelta(seconds=s) for s in (2, 10, 30, 120)]
 
 
+_ENDED = ("end_turn", "stop_sequence")
+_CONTINUES = ("tool_use", "pause_turn")
+
+
 class Outcome(StrEnum):
     SUCCEEDED = "succeeded"
     FAILED = "failed"  # it definitely did not take effect
@@ -144,6 +148,23 @@ def cancel(run: Run, now: datetime) -> None:
     _finish(run, RunStatus.CANCELLED, now)
 
 
+def retry(run: Run, steps: Sequence[Step], now: datetime) -> None:
+    """Ask the model again after its call failed or stopped early."""
+    last = next((s for s in reversed(steps) if s.kind == StepKind.MODEL), None)
+    if run.status != RunStatus.FAILED or last is None or not _broke_off(last):
+        raise ConflictError("only a run whose last model call failed can be retried")
+    last.status, last.attempt, last.settled_at = StepStatus.READY, 0, None
+    last.output = last.error = None
+    run.status, run.available_at = RunStatus.QUEUED, now
+    run.error = run.finished_at = None
+
+
+def _broke_off(step: Step) -> bool:
+    if step.status == StepStatus.FAILED:
+        return True
+    return step.output is not None and step.output.get("stop_reason") not in _ENDED + _CONTINUES
+
+
 def conversation(run: Run, steps: Sequence[Step]) -> list[dict[str, Any]]:
     """The model's messages so far.
 
@@ -176,11 +197,11 @@ def _next(run: Run, steps: list[Step], agent: Agent, now: datetime) -> Step | No
 
     reason = last.output.get("stop_reason")
     content = last.output.get("content", [])
-    if reason in ("end_turn", "stop_sequence"):
+    if reason in _ENDED:
         text = "".join(b.get("text", "") for b in content if b.get("type") == "text")
         _finish(run, RunStatus.COMPLETED, now, output=text)
         return None
-    if reason not in ("tool_use", "pause_turn"):
+    if reason not in _CONTINUES:
         _finish(run, RunStatus.FAILED, now, error=f"the model stopped early: {reason}")
         return None
 

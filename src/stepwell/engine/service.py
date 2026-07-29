@@ -270,6 +270,13 @@ class Engine:
             audit.record(db, team_id, by, "run.cancelled", run_id)
             return run
 
+    async def retry(self, team_id: uuid.UUID, run_id: uuid.UUID, *, by: str) -> Run:
+        async with self._sessions.begin() as db:
+            run = await _lock_run(db, team_id, run_id)
+            rules.retry(run, await _steps(db, run), await _now(db))
+            audit.record(db, team_id, by, "run.retried", run_id)
+            return run
+
     async def get_run(self, team_id: uuid.UUID, run_id: uuid.UUID) -> tuple[Run, list[Step]]:
         async with self._sessions() as db:
             run = await db.get(Run, run_id)
