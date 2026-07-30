@@ -285,12 +285,22 @@ class Engine:
             return run, await _steps(db, run)
 
     async def list_runs(
-        self, team_id: uuid.UUID, *, limit: int, before: uuid.UUID | None = None
+        self,
+        team_id: uuid.UUID,
+        *,
+        limit: int,
+        before: uuid.UUID | None = None,
+        status: RunStatus | None = None,
+        agent: str | None = None,
     ) -> list[Run]:
         """Newest first. Pass the last id seen to get the next page."""
         query = select(Run).where(Run.team_id == team_id).order_by(Run.id.desc()).limit(limit)
         if before is not None:
             query = query.where(Run.id < before)
+        if status is not None:
+            query = query.where(Run.status == status)
+        if agent is not None:
+            query = query.where(Run.agent_name == agent)
         async with self._sessions() as db:
             return list(await db.scalars(query))
 

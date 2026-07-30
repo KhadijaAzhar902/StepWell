@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from ..engine.models import Run, Step
+from ..engine.models import Run, RunStatus, Step
 from . import schemas as s
 from .access import Approver, EngineDep, Viewer
 
@@ -23,8 +23,12 @@ async def list_runs(
     engine: EngineDep,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     before: uuid.UUID | None = None,
+    status: RunStatus | None = None,
+    agent: str | None = None,
 ) -> list[Run]:
-    return await engine.list_runs(caller.team_id, limit=limit, before=before)
+    return await engine.list_runs(
+        caller.team_id, limit=limit, before=before, status=status, agent=agent
+    )
 
 
 @router.get("/runs/{run_id}")
