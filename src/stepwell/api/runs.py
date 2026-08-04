@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from ..engine.models import Run, RunStatus, Step
+from ..engine.models import Agent, Run, RunStatus, Step
 from . import schemas as s
 from .access import Approver, EngineDep, Viewer
 
@@ -44,6 +44,11 @@ async def cancel_run(run_id: uuid.UUID, caller: Approver, engine: EngineDep) -> 
 @router.post("/runs/{run_id}/retry", response_model=s.RunOut)
 async def retry_run(run_id: uuid.UUID, caller: Approver, engine: EngineDep) -> Run:
     return await engine.retry(caller.team_id, run_id, by=caller.name)
+
+
+@router.get("/agents", response_model=list[s.AgentOut])
+async def list_agents(caller: Viewer, engine: EngineDep) -> list[Agent]:
+    return await engine.list_agents(caller.team_id)
 
 
 @router.get("/inbox")

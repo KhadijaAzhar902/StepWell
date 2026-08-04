@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -146,6 +146,14 @@ class Engine:
                 .where(Run.team_id == team_id, Run.lease_id == lease_id)
                 .with_for_update()
             )
+            # Shows people whether a worker is connected, without a write per request.
+            seen = func.now() - timedelta(seconds=20)
+            stale = or_(Agent.last_seen_at.is_(None), Agent.last_seen_at < seen)
+            await db.execute(
+                update(Agent)
+                .where(Agent.team_id == team_id, Agent.id.in_(agent_ids), stale)
+                .values(last_seen_at=func.now())
+            )
             if held is not None:
                 return await self._current(db, held, lease_id, await _now(db))
         while True:
@@ -276,6 +284,18 @@ class Engine:
             rules.retry(run, await _steps(db, run), await _now(db))
             audit.record(db, team_id, by, "run.retried", run_id)
             return run
+
+    async def list_agents(self, team_id: uuid.UUID) -> list[Agent]:
+        """The version of each agent that new runs use."""
+        async with self._sessions() as db:
+            return list(
+                await db.scalars(
+                    select(Agent)
+                    .where(Agent.team_id == team_id)
+                    .distinct(Agent.name)
+                    .order_by(Agent.name, Agent.registered_at.desc(), Agent.id.desc())
+                )
+            )
 
     async def get_run(self, team_id: uuid.UUID, run_id: uuid.UUID) -> tuple[Run, list[Step]]:
         async with self._sessions() as db:

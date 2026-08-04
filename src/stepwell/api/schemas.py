@@ -63,8 +63,11 @@ class AgentOut(Out):
     id: uuid.UUID
     name: str
     model: str
+    instructions: str
+    tools: list[dict[str, Any]]
     max_turns: int
-    created_at: datetime
+    registered_at: datetime
+    last_seen_at: datetime | None
 
 
 class RegisteredOut(AgentOut):

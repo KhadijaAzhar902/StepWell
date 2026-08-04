@@ -109,6 +109,7 @@ class Agent(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     # New runs use the version registered last, so rolling back a deployment works.
     registered_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    last_seen_at: Mapped[datetime | None]  # when a worker last asked for work
 
 
 class Run(Base):

@@ -80,6 +80,11 @@ async def test_one_run_from_start_to_finish(api: Api) -> None:
     work = (await report(lease, step, {"content": "ok"})).json()
     done = {"stop_reason": "end_turn", "content": [{"type": "text", "text": "Refunded."}]}
     assert (await report(lease, work["step_id"], done)).json() is None
+    [listed] = (await api("manage", "GET", "/v1/agents")).json()
+    assert listed["name"] == "refunds" and listed["last_seen_at"] is not None
+    for query, count in (("status=completed", 1), ("status=failed", 0), ("agent=other", 0)):
+        assert len((await api("manage", "GET", f"/v1/runs?{query}")).json()) == count
+    assert (await api("manage", "POST", f"/v1/runs/{run}/retry")).status_code == 409
     detail = (await api("manage", "GET", f"/v1/runs/{run}")).json()
     assert (detail["status"], detail["output"]) == ("completed", "Refunded.")
     assert [x["kind"] for x in detail["steps"]] == ["model", "tool", "model"]
