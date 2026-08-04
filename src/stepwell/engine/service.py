@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, or_, select, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from .. import alerts, audit, usage
@@ -140,19 +140,12 @@ class Engine:
         The worker chooses the lease id. If the reply is lost, asking again with
         the same id returns the same step instead of leaving it in doubt.
         """
+        await self._note_seen(team_id, agent_ids)
         async with self._sessions.begin() as db:
             held = await db.scalar(
                 select(Run)
                 .where(Run.team_id == team_id, Run.lease_id == lease_id)
                 .with_for_update()
-            )
-            # Shows people whether a worker is connected, without a write per request.
-            seen = func.now() - timedelta(seconds=20)
-            stale = or_(Agent.last_seen_at.is_(None), Agent.last_seen_at < seen)
-            await db.execute(
-                update(Agent)
-                .where(Agent.team_id == team_id, Agent.id.in_(agent_ids), stale)
-                .values(last_seen_at=func.now())
             )
             if held is not None:
                 return await self._current(db, held, lease_id, await _now(db))
@@ -292,7 +285,7 @@ class Engine:
                 await db.scalars(
                     select(Agent)
                     .where(Agent.team_id == team_id)
-                    .distinct(Agent.name)
+                    .ext(distinct_on(Agent.name))
                     .order_by(Agent.name, Agent.registered_at.desc(), Agent.id.desc())
                 )
             )
@@ -342,6 +335,25 @@ class Engine:
                 .limit(200)
             )
             return [(step, run) for step, run in rows]
+
+    async def _note_seen(self, team_id: uuid.UUID, agent_ids: Sequence[uuid.UUID]) -> None:
+        """Lets people see that a worker is connected, without a write per request."""
+        stale = (
+            select(Agent.id)
+            .where(
+                Agent.team_id == team_id,
+                Agent.id.in_(agent_ids),
+                or_(
+                    Agent.last_seen_at.is_(None),
+                    Agent.last_seen_at < func.now() - timedelta(seconds=20),
+                ),
+            )
+            .with_for_update(skip_locked=True)
+        )
+        async with self._sessions.begin() as db:
+            await db.execute(
+                update(Agent).where(Agent.id.in_(stale)).values(last_seen_at=func.now())
+            )
 
     async def _advance(
         self,
