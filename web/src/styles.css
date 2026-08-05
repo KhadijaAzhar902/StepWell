@@ -1,0 +1,77 @@
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#f3f6f7, #12181b);
+  --surface: light-dark(#ffffff, #1a2226);
+  --ink: light-dark(#14242b, #e4ecef);
+  --soft: light-dark(#52666f, #9db0b8);
+  --line: light-dark(#d5dfe3, #2f3c42);
+  --accent: light-dark(#0b4f66, #7cc7e0);
+  --on-accent: light-dark(#ffffff, #0c1a20);
+  --series: light-dark(#0a7ea4, #1f9fc4);
+  --good: light-dark(#1b6e3c, #74cf95);
+  --warn: light-dark(#8a4b00, #f2b45c);
+  --warn-wash: light-dark(#fff5e5, #2c2415);
+  --bad: light-dark(#a8261d, #ff9d94);
+  font:
+    16px / 1.5 "Instrument Sans Variable",
+    system-ui,
+    sans-serif;
+  color: var(--ink);
+  background: var(--page);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+h1 {
+  font-size: 1.75rem;
+  line-height: 1.2;
+}
+
+h2 {
+  font-size: 1.05rem;
+}
+
+a {
+  color: var(--accent);
+}
+
+small {
+  color: var(--soft);
+  font-size: 0.85rem;
+}
+
+:focus-visible {
+  outline: 2px solid var(--series);
+  outline-offset: 2px;
+}
+
+button {
+  cursor: pointer;
+  font-weight: 600;
+
+  &:hover {
+    border-color: var(--accent);
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  &.primary {
+    color: var(--on-accent);
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+
+  &.link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-weight: 400;
+    text-decoration: underline;
+  }
+}
