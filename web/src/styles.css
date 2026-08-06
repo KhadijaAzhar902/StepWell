@@ -75,3 +75,26 @@ button {
     text-decoration: underline;
   }
 }
+
+.status {
+  color: var(--soft);
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+
+  &.active {
+    color: var(--accent);
+  }
+
+  &.good {
+    color: var(--good);
+  }
+
+  &.warn {
+    color: var(--warn);
+  }
+
+  &.bad {
+    color: var(--bad);
+  }
+}
