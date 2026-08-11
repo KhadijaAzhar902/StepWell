@@ -99,3 +99,24 @@ export function Field({
     </div>
   );
 }
+
+export function Ago({ at }: { at: string }) {
+  return (
+    <time dateTime={at} title={new Date(at).toLocaleString()}>
+      {ago(at)}
+    </time>
+  );
+}
+
+const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
+  ["day", 86_400],
+  ["hour", 3_600],
+  ["minute", 60],
+];
+const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+
+export function ago(at: string, now = Date.now()): string {
+  const seconds = (now - new Date(at).getTime()) / 1000;
+  const [unit, size] = UNITS.find(([, size]) => seconds >= size) ?? ["minute", 0];
+  return size ? relative.format(-Math.floor(seconds / size), unit) : "just now";
+}
