@@ -6,6 +6,18 @@ export type StepStatus =
   "awaiting_approval" | "ready" | "started" | "succeeded" | "failed" | "rejected" | "unknown";
 export type Resolution = "happened" | "retry" | "give_up";
 
+export interface Team {
+  id: string;
+  name: string;
+  role: Role;
+}
+
+export interface Me {
+  email: string;
+  name: string;
+  teams: Team[];
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
