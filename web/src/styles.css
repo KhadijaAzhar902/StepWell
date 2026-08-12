@@ -76,6 +76,26 @@ button {
   }
 }
 
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 700;
+  font-size: 1.15rem;
+
+  & img {
+    width: 28px;
+  }
+}
+
+.narrow {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 24rem;
+  margin: 0 auto;
+  padding: 12vh 1.25rem 2rem;
+}
+
 form {
   display: grid;
   gap: 1rem;
