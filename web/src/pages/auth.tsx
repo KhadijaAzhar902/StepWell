@@ -66,10 +66,59 @@ export function SignIn() {
   );
 }
 
+export function SignUp() {
+  const enter = useEnter("/sign-up", "/");
+  return (
+    <Card title="Create your account">
+      <form onSubmit={(e) => enter.mutate(fields(e))}>
+        <NameField />
+        <Email />
+        <NewPassword />
+        <Field label="Team name">
+          {(p) => <input {...p} name="team" maxLength={100} autoComplete="organization" required />}
+        </Field>
+        <Problem error={enter.error} />
+        <button type="submit" className="primary" disabled={enter.isPending}>
+          Create account
+        </button>
+      </form>
+      <p>
+        Already have an account? <Link to="/sign-in">Sign in</Link>
+      </p>
+    </Card>
+  );
+}
+
+function NameField() {
+  return (
+    <Field label="Your name">
+      {(p) => <input {...p} name="name" maxLength={100} autoComplete="name" required />}
+    </Field>
+  );
+}
+
 function Email() {
   return (
     <Field label="Work email">
       {(p) => <input {...p} name="email" type="email" autoComplete="email" required />}
+    </Field>
+  );
+}
+
+export function NewPassword({ name = "password" }: { name?: string }) {
+  return (
+    <Field label="New password" hint="At least 12 characters.">
+      {(p) => (
+        <input
+          {...p}
+          name={name}
+          type="password"
+          minLength={12}
+          maxLength={200}
+          autoComplete="new-password"
+          required
+        />
+      )}
     </Field>
   );
 }
