@@ -18,6 +18,62 @@ export interface Me {
   teams: Team[];
 }
 
+export interface Run {
+  id: string;
+  agent_name: string;
+  status: RunStatus;
+  input: string;
+  output: string | null;
+  error: string | null;
+  created_at: string;
+  finished_at: string | null;
+}
+
+export interface Block {
+  type: string;
+  text?: string;
+}
+
+export interface Step {
+  id: string;
+  run_id: string;
+  seq: number;
+  kind: "model" | "tool";
+  status: StepStatus;
+  name: string;
+  input: Record<string, unknown> | null;
+  output: { content?: string | Block[]; stop_reason?: string } | null;
+  error: string | null;
+  attempt: number;
+  input_tokens: number;
+  output_tokens: number;
+  decided_by: string | null;
+  decision_note: string | null;
+  created_at: string;
+  started_at: string | null;
+  settled_at: string | null;
+}
+
+export interface InboxItem {
+  step: Step;
+  run: Run;
+}
+
+export interface Usage {
+  tokens: number;
+  limit: number | null;
+  paused: boolean;
+  days: {
+    day: string;
+    agent_name: string;
+    runs: number;
+    model_calls: number;
+    tool_calls: number;
+    input_tokens: number;
+    output_tokens: number;
+  }[];
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
