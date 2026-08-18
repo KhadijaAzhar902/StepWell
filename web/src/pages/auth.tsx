@@ -1,7 +1,8 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FormEvent, ReactNode } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
-import { call } from "../api";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
+import { ApiError, call } from "../api";
+import { useMe } from "../team";
 import { Field, Problem } from "../ui";
 
 /** Reads a form's fields as text. */
@@ -85,6 +86,63 @@ export function SignUp() {
       <p>
         Already have an account? <Link to="/sign-in">Sign in</Link>
       </p>
+    </Card>
+  );
+}
+
+export function AcceptInvitation() {
+  // After the #, so that the secret is never sent to a server or written to its log.
+  const token = useLocation().hash.slice(1);
+  const me = useMe();
+  const invitation = useQuery({
+    queryKey: ["invitation", token],
+    queryFn: () =>
+      call<{ team: string; email: string }>("POST", "/invitations/look-up", { body: { token } }),
+  });
+  const join = useEnter("/sign-up", "/");
+  const accept = useEnter("/invitations/accept", "/");
+  if (invitation.error) {
+    return (
+      <Card title="This invitation does not work">
+        <Problem error={invitation.error} />
+        <p>Ask the person who invited you for a new link.</p>
+      </Card>
+    );
+  }
+  if (!invitation.data || me.isPending) return null;
+  const { team, email } = invitation.data;
+  if (me.data) {
+    return (
+      <Card title={`Join ${team}`}>
+        <p>You are signed in as {me.data.email}.</p>
+        <Problem error={accept.error} />
+        <button
+          type="button"
+          className="primary"
+          disabled={accept.isPending}
+          onClick={() => accept.mutate({ token })}
+        >
+          Join {team}
+        </button>
+      </Card>
+    );
+  }
+  return (
+    <Card title={`Join ${team}`}>
+      <form onSubmit={(e) => join.mutate({ ...fields(e), email, invitation: token })}>
+        <p>Create an account for {email}.</p>
+        <NameField />
+        <NewPassword />
+        <Problem error={join.error} />
+        {join.error instanceof ApiError && join.error.status === 409 && (
+          <p>
+            <Link to="/sign-in">Sign in</Link>, then open the invitation link again.
+          </p>
+        )}
+        <button type="submit" className="primary" disabled={join.isPending}>
+          Join {team}
+        </button>
+      </form>
     </Card>
   );
 }
