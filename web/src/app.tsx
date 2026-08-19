@@ -5,6 +5,7 @@ import { Navigate, NavLink, Outlet, Route, Routes, useNavigate, useParams } from
 import { ApiError, call, type InboxItem, type Usage } from "./api";
 import { AcceptInvitation, SignIn, SignUp } from "./pages/auth";
 import { Inbox } from "./pages/inbox";
+import { Runs } from "./pages/runs";
 import { useGet, useMe, useTeam } from "./team";
 import { Problem } from "./ui";
 
@@ -20,6 +21,7 @@ export function App() {
       <Route path="/:team" element={<Frame />}>
         <Route index element={<Navigate to="inbox" replace />} />
         <Route path="inbox" element={<Inbox />} />
+        <Route path="runs" element={<Runs />} />
       </Route>
     </Routes>
   );
@@ -104,6 +106,7 @@ function Sidebar() {
         <p className="team-name">{me.data?.teams[0]?.name}</p>
       )}
       <NavLink to="inbox">Inbox {waiting > 0 && <span className="count">{waiting}</span>}</NavLink>
+      <NavLink to="runs">Runs</NavLink>
       <div className="signed-in">
         <span title={me.data?.email}>{me.data?.name}</span>
         <button type="button" className="link" onClick={signOut}>

@@ -59,6 +59,15 @@ export interface InboxItem {
   run: Run;
 }
 
+export interface Agent {
+  id: string;
+  name: string;
+  model: string;
+  instructions: string;
+  tools: { name: string; description: string; needs_approval: boolean; retry_safe: boolean }[];
+  last_seen_at: string | null;
+}
+
 export interface Usage {
   tokens: number;
   limit: number | null;

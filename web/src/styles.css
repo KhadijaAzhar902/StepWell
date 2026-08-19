@@ -313,3 +313,42 @@ section[aria-label] {
   border: 1px solid currentcolor;
   border-radius: 4px;
 }
+
+.filters {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+
+  & th,
+  & td {
+    padding: 0.6rem 0.75rem 0.6rem 0;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  & th {
+    color: var(--soft);
+    font-size: 0.85rem;
+  }
+
+  & .number {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  & .clip {
+    max-width: 24rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
