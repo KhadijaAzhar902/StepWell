@@ -100,6 +100,22 @@ export function Field({
   );
 }
 
+/** A tool's input, one line per argument. */
+export function Arguments({ input }: { input: Record<string, unknown> | null }) {
+  const entries = Object.entries(input ?? {});
+  if (!entries.length) return null;
+  return (
+    <dl className="arguments">
+      {entries.map(([name, value]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{typeof value === "string" ? value : JSON.stringify(value, null, 2)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export function Ago({ at }: { at: string }) {
   return (
     <time dateTime={at} title={new Date(at).toLocaleString()}>

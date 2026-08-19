@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Navigate, NavLink, Outlet, Route, Routes, useNavigate, useParams } from "react-router";
 import { ApiError, call, type InboxItem, type Usage } from "./api";
 import { AcceptInvitation, SignIn, SignUp } from "./pages/auth";
+import { Inbox } from "./pages/inbox";
 import { useGet, useMe, useTeam } from "./team";
 import { Problem } from "./ui";
 
@@ -18,6 +19,7 @@ export function App() {
       <Route path="/" element={<FirstTeam />} />
       <Route path="/:team" element={<Frame />}>
         <Route index element={<Navigate to="inbox" replace />} />
+        <Route path="inbox" element={<Inbox />} />
       </Route>
     </Routes>
   );
