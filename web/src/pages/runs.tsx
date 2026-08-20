@@ -1,9 +1,10 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { type Agent, call, type Run } from "../api";
-import { useGet, useTeam } from "../team";
-import { Ago, Loaded, Page, Status } from "../ui";
+import { useGet, useSend, useTeam } from "../team";
+import { Ago, Field, Loaded, Page, Problem, Status } from "../ui";
+import { fields } from "./auth";
 
 const PAGE = 50;
 const STATUSES = ["waiting", "running", "queued", "completed", "failed", "cancelled"];
@@ -45,6 +46,7 @@ export function Runs() {
         )
       }
     >
+      {starting && <StartRun agents={agents} />}
       <div className="filters">
         <select
           aria-label="Status"
@@ -111,5 +113,37 @@ export function Runs() {
         </button>
       )}
     </Page>
+  );
+}
+
+function StartRun({ agents }: { agents: Agent[] }) {
+  const navigate = useNavigate();
+  const [key] = useState(() => crypto.randomUUID());
+  const start = useSend<Record<string, string>, Run>("POST", "/runs", (body) => ({
+    ...body,
+    request_key: key,
+  }));
+  return (
+    <form
+      className="card"
+      onSubmit={(e) => start.mutate(fields(e), { onSuccess: (run) => navigate(run.id) })}
+    >
+      <Field label="Agent">
+        {(p) => (
+          <select {...p} name="agent">
+            {agents.map((a) => (
+              <option key={a.id}>{a.name}</option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <Field label="What should it do?">
+        {(p) => <textarea {...p} name="input" rows={4} required />}
+      </Field>
+      <Problem error={start.error} />
+      <button type="submit" className="primary" disabled={start.isPending}>
+        Start
+      </button>
+    </form>
   );
 }
