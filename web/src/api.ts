@@ -54,6 +54,10 @@ export interface Step {
   settled_at: string | null;
 }
 
+export interface RunDetail extends Run {
+  steps: Step[];
+}
+
 export interface InboxItem {
   step: Step;
   run: Run;

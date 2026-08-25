@@ -5,6 +5,7 @@ import { Navigate, NavLink, Outlet, Route, Routes, useNavigate, useParams } from
 import { ApiError, call, type InboxItem, type Usage } from "./api";
 import { AcceptInvitation, SignIn, SignUp } from "./pages/auth";
 import { Inbox } from "./pages/inbox";
+import { Run } from "./pages/run";
 import { Runs } from "./pages/runs";
 import { useGet, useMe, useTeam } from "./team";
 import { Problem } from "./ui";
@@ -22,6 +23,7 @@ export function App() {
         <Route index element={<Navigate to="inbox" replace />} />
         <Route path="inbox" element={<Inbox />} />
         <Route path="runs" element={<Runs />} />
+        <Route path="runs/:run" element={<Run />} />
       </Route>
     </Routes>
   );

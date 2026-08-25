@@ -352,3 +352,42 @@ table {
     white-space: nowrap;
   }
 }
+
+/* The steps of a run, like the stairs of a stepwell. */
+.timeline > li {
+  position: relative;
+  display: grid;
+  gap: 0.6rem;
+  padding: 0 0 1.75rem 2rem;
+  border-left: 2px solid var(--line);
+
+  &::before {
+    content: "";
+    position: absolute;
+    left: -8px;
+    top: 0.3rem;
+    width: 14px;
+    height: 14px;
+    background: var(--series);
+    border: 2px solid var(--page);
+  }
+
+  &.warn::before {
+    background: var(--warn);
+  }
+
+  &.bad::before {
+    background: var(--bad);
+  }
+
+  &.warn > section {
+    padding: 1rem 1.25rem;
+    background: var(--surface);
+    border: 1px solid var(--warn);
+    border-radius: 6px;
+  }
+
+  &:last-child {
+    border-color: transparent;
+  }
+}
