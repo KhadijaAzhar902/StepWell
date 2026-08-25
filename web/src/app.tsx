@@ -3,6 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Navigate, NavLink, Outlet, Route, Routes, useNavigate, useParams } from "react-router";
 import { ApiError, call, type InboxItem, type Usage } from "./api";
+import { Agents } from "./pages/agents";
 import { AcceptInvitation, SignIn, SignUp } from "./pages/auth";
 import { Inbox } from "./pages/inbox";
 import { Run } from "./pages/run";
@@ -24,6 +25,7 @@ export function App() {
         <Route path="inbox" element={<Inbox />} />
         <Route path="runs" element={<Runs />} />
         <Route path="runs/:run" element={<Run />} />
+        <Route path="agents" element={<Agents />} />
       </Route>
     </Routes>
   );
@@ -109,6 +111,7 @@ function Sidebar() {
       )}
       <NavLink to="inbox">Inbox {waiting > 0 && <span className="count">{waiting}</span>}</NavLink>
       <NavLink to="runs">Runs</NavLink>
+      <NavLink to="agents">Agents</NavLink>
       <div className="signed-in">
         <span title={me.data?.email}>{me.data?.name}</span>
         <button type="button" className="link" onClick={signOut}>
