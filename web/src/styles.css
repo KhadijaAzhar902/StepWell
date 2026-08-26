@@ -42,6 +42,13 @@ small {
   font-size: 0.85rem;
 }
 
+pre {
+  overflow-x: auto;
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
 :focus-visible {
   outline: 2px solid var(--series);
   outline-offset: 2px;
