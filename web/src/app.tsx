@@ -8,6 +8,7 @@ import { AcceptInvitation, SignIn, SignUp } from "./pages/auth";
 import { Inbox } from "./pages/inbox";
 import { Run } from "./pages/run";
 import { Runs } from "./pages/runs";
+import { UsagePage } from "./pages/usage";
 import { useGet, useMe, useTeam } from "./team";
 import { Problem } from "./ui";
 
@@ -26,6 +27,7 @@ export function App() {
         <Route path="runs" element={<Runs />} />
         <Route path="runs/:run" element={<Run />} />
         <Route path="agents" element={<Agents />} />
+        <Route path="usage" element={<UsagePage />} />
       </Route>
     </Routes>
   );
@@ -112,6 +114,7 @@ function Sidebar() {
       <NavLink to="inbox">Inbox {waiting > 0 && <span className="count">{waiting}</span>}</NavLink>
       <NavLink to="runs">Runs</NavLink>
       <NavLink to="agents">Agents</NavLink>
+      <NavLink to="usage">Usage</NavLink>
       <div className="signed-in">
         <span title={me.data?.email}>{me.data?.name}</span>
         <button type="button" className="link" onClick={signOut}>

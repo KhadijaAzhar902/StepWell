@@ -398,3 +398,7 @@ table {
     border-color: transparent;
   }
 }
+
+meter {
+  width: 100%;
+}
