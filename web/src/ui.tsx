@@ -1,6 +1,6 @@
 /** Small pieces shared by the pages. */
 
-import { type ReactNode, useId } from "react";
+import { type ReactNode, useId, useState } from "react";
 import type { RunStatus, StepStatus } from "./api";
 
 const LABELS: Record<RunStatus | StepStatus, [string, string]> = {
@@ -96,6 +96,25 @@ export function Field({
       <label htmlFor={id}>{label}</label>
       {children({ id, "aria-describedby": hint ? `${id}-hint` : undefined })}
       {hint && <small id={`${id}-hint`}>{hint}</small>}
+    </div>
+  );
+}
+
+/** A value shown once, such as a new key. */
+export function Secret({ value, children }: { value: string; children: ReactNode }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="secret">
+      <p>{children}</p>
+      <div>
+        <code>{value}</code>
+        <button
+          type="button"
+          onClick={() => navigator.clipboard.writeText(value).then(() => setCopied(true))}
+        >
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
     </div>
   );
 }

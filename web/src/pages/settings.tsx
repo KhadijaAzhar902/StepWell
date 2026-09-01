@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
-import type { Member, Role } from "../api";
+import type { Invitation, Member, Role } from "../api";
 import { useGet, useMe, useSend, useTeam } from "../team";
-import { Loaded, Page, Problem } from "../ui";
+import { Field, Loaded, Page, Problem, Secret } from "../ui";
+import { fields } from "./auth";
 
 const ROLES: [Role, string][] = [
   ["viewer", "Viewer: can look"],
@@ -14,6 +15,7 @@ export function Settings() {
   return (
     <Page title="Settings">
       <People admin={admin} />
+      {admin && <Invitations />}
     </Page>
   );
 }
@@ -81,6 +83,64 @@ function People({ admin }: { admin: boolean }) {
                 ) : (
                   <span>{m.role}</span>
                 )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Loaded>
+    </Section>
+  );
+}
+
+function Invitations() {
+  const invitations = useGet<Invitation[]>("/invitations");
+  const invite = useSend<Record<string, string>, Invitation & { token: string }>(
+    "POST",
+    "/invitations",
+  );
+  const withdraw = useSend<string>(
+    "DELETE",
+    (id) => `/invitations/${id}`,
+    () => undefined,
+  );
+  return (
+    <Section title="Invite someone">
+      <form
+        className="inline"
+        onSubmit={(e) => {
+          const form = e.currentTarget;
+          invite.mutate(fields(e), { onSuccess: () => form.reset() });
+        }}
+      >
+        <Field label="Email">{(p) => <input {...p} name="email" type="email" required />}</Field>
+        <Field label="Role">
+          {(p) => (
+            <select {...p} name="role" defaultValue="approver">
+              <RoleOptions />
+            </select>
+          )}
+        </Field>
+        <button type="submit" className="primary" disabled={invite.isPending}>
+          Create invitation
+        </button>
+      </form>
+      <Problem error={invite.error ?? withdraw.error} />
+      {invite.data && (
+        <Secret value={`${location.origin}/invitation#${invite.data.token}`}>
+          Send this link to {invite.data.email}. It works once, for 7 days, and is not shown again.
+        </Secret>
+      )}
+      <Loaded query={invitations}>
+        {(list) => (
+          <ul className="rows">
+            {list.map((i) => (
+              <li key={i.id}>
+                <span>
+                  {i.email} <small>invited as {i.role}</small>
+                </span>
+                <button type="button" onClick={() => withdraw.mutate(i.id)}>
+                  Withdraw
+                </button>
               </li>
             ))}
           </ul>

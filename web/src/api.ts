@@ -94,6 +94,13 @@ export interface Member {
   role: Role;
 }
 
+export interface Invitation {
+  id: string;
+  email: string;
+  role: Role;
+  expires_at: string;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,

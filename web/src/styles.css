@@ -378,6 +378,24 @@ table {
   }
 }
 
+.secret {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1rem;
+  background: var(--warn-wash);
+  border-radius: 4px;
+
+  & > div {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+  }
+
+  & code {
+    overflow-wrap: anywhere;
+  }
+}
+
 /* The steps of a run, like the stairs of a stepwell. */
 .timeline > li {
   position: relative;
