@@ -87,6 +87,13 @@ export interface Usage {
   }[];
 }
 
+export interface Member {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
