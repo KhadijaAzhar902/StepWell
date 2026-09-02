@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import type { Invitation, Member, Role } from "../api";
+import type { Invitation, Key, Member, Role } from "../api";
 import { useGet, useMe, useSend, useTeam } from "../team";
-import { Field, Loaded, Page, Problem, Secret } from "../ui";
+import { Ago, Field, Loaded, Page, Problem, Secret } from "../ui";
 import { fields } from "./auth";
 
 const ROLES: [Role, string][] = [
@@ -16,6 +16,7 @@ export function Settings() {
     <Page title="Settings">
       <People admin={admin} />
       {admin && <Invitations />}
+      {admin && <Keys />}
     </Page>
   );
 }
@@ -140,6 +141,71 @@ function Invitations() {
                 </span>
                 <button type="button" onClick={() => withdraw.mutate(i.id)}>
                   Withdraw
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Loaded>
+    </Section>
+  );
+}
+
+function Keys() {
+  const keys = useGet<Key[]>("/keys");
+  const create = useSend<Record<string, string>, Key & { secret: string }>("POST", "/keys");
+  const revoke = useSend<string>(
+    "DELETE",
+    (id) => `/keys/${id}`,
+    () => undefined,
+  );
+  return (
+    <Section title="API keys">
+      <form
+        className="inline"
+        onSubmit={(e) => {
+          const form = e.currentTarget;
+          create.mutate(fields(e), { onSuccess: () => form.reset() });
+        }}
+      >
+        <Field label="Name">{(p) => <input {...p} name="name" maxLength={100} required />}</Field>
+        <Field label="Used for">
+          {(p) => (
+            <select {...p} name="scope">
+              <option value="worker">Workers: run agents, never approve</option>
+              <option value="manage">Your backend: start, approve and cancel runs</option>
+            </select>
+          )}
+        </Field>
+        <button type="submit" className="primary" disabled={create.isPending}>
+          Create key
+        </button>
+      </form>
+      <Problem error={create.error ?? revoke.error} />
+      {create.data && (
+        <Secret value={create.data.secret}>
+          Copy the key “{create.data.name}” now. It is not shown again.
+        </Secret>
+      )}
+      <Loaded query={keys}>
+        {(list) => (
+          <ul className="rows">
+            {list.map((k) => (
+              <li key={k.id}>
+                <span>
+                  {k.name}{" "}
+                  <small>
+                    {k.scope} key, created <Ago at={k.created_at} />
+                  </small>
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    confirm(`Revoke “${k.name}”? Programs using it stop working at once.`) &&
+                    revoke.mutate(k.id)
+                  }
+                >
+                  Revoke
                 </button>
               </li>
             ))}

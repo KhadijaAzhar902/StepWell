@@ -101,6 +101,13 @@ export interface Invitation {
   expires_at: string;
 }
 
+export interface Key {
+  id: string;
+  name: string;
+  scope: "worker" | "manage";
+  created_at: string;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
