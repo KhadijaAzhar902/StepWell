@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { Invitation, Key, Member, Role, Settings as TeamSettings } from "../api";
 import { useGet, useMe, useSend, useTeam } from "../team";
 import { Ago, Field, Loaded, Page, Problem, Secret } from "../ui";
-import { fields } from "./auth";
+import { fields, NewPassword } from "./auth";
 
 const ROLES: [Role, string][] = [
   ["viewer", "Viewer: can look"],
@@ -18,6 +18,7 @@ export function Settings() {
       {admin && <Invitations />}
       {admin && <Keys />}
       {admin && <Team />}
+      <Password />
     </Page>
   );
 }
@@ -302,6 +303,34 @@ function Team() {
           </form>
         )}
       </Loaded>
+    </Section>
+  );
+}
+
+function Password() {
+  const change = useSend<Record<string, string>>("POST", "/me/password");
+  return (
+    <Section title="Your password">
+      <form
+        onSubmit={(e) => {
+          const form = e.currentTarget;
+          change.mutate(fields(e), { onSuccess: () => form.reset() });
+        }}
+      >
+        <Field label="Current password">
+          {(p) => (
+            <input {...p} name="old" type="password" autoComplete="current-password" required />
+          )}
+        </Field>
+        <NewPassword name="new" />
+        <Problem error={change.error} />
+        <div className="buttons">
+          <button type="submit" disabled={change.isPending}>
+            Change password
+          </button>
+          {change.isSuccess && <output>Changed. Other browsers were signed out.</output>}
+        </div>
+      </form>
     </Section>
   );
 }
