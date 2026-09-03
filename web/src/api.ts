@@ -108,6 +108,13 @@ export interface Key {
   created_at: string;
 }
 
+export interface Settings {
+  name: string;
+  monthly_token_limit: number | null;
+  retention_days: number | null;
+  slack_connected: boolean;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,

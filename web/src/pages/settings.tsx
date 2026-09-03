@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Invitation, Key, Member, Role } from "../api";
+import type { Invitation, Key, Member, Role, Settings as TeamSettings } from "../api";
 import { useGet, useMe, useSend, useTeam } from "../team";
 import { Ago, Field, Loaded, Page, Problem, Secret } from "../ui";
 import { fields } from "./auth";
@@ -17,6 +17,7 @@ export function Settings() {
       <People admin={admin} />
       {admin && <Invitations />}
       {admin && <Keys />}
+      {admin && <Team />}
     </Page>
   );
 }
@@ -210,6 +211,95 @@ function Keys() {
               </li>
             ))}
           </ul>
+        )}
+      </Loaded>
+    </Section>
+  );
+}
+
+function Team() {
+  const settings = useGet<TeamSettings>("/settings");
+  const change = useSend<Partial<TeamSettings> & { slack_webhook?: string | null }>(
+    "PATCH",
+    "/settings",
+  );
+  return (
+    <Section title="Team">
+      <Loaded query={settings}>
+        {(now) => (
+          <form
+            onSubmit={(e) => {
+              const form = fields(e);
+              change.mutate({
+                name: form.name,
+                monthly_token_limit: form.limit ? Number(form.limit) : null,
+                retention_days: form.days ? Number(form.days) : null,
+                ...(form.slack ? { slack_webhook: form.slack } : {}),
+              });
+            }}
+          >
+            <Field label="Team name">
+              {(p) => <input {...p} name="name" defaultValue={now.name} maxLength={100} required />}
+            </Field>
+            <Field
+              label="Monthly token limit"
+              hint="When it is reached, runs pause until next month. Leave empty for no limit."
+            >
+              {(p) => (
+                <input
+                  {...p}
+                  name="limit"
+                  type="number"
+                  min={0}
+                  defaultValue={now.monthly_token_limit ?? ""}
+                />
+              )}
+            </Field>
+            <Field
+              label="Delete finished runs after (days)"
+              hint="Usage totals and the audit log are kept. Leave empty to keep runs."
+            >
+              {(p) => (
+                <input
+                  {...p}
+                  name="days"
+                  type="number"
+                  min={1}
+                  max={3650}
+                  defaultValue={now.retention_days ?? ""}
+                />
+              )}
+            </Field>
+            <Field
+              label="Slack webhook"
+              hint={
+                now.slack_connected
+                  ? "Connected. Paste a new address to replace it."
+                  : "Tells a channel when an action needs a person. Tool inputs are never sent."
+              }
+            >
+              {(p) => (
+                <input
+                  {...p}
+                  name="slack"
+                  type="url"
+                  placeholder="https://hooks.slack.com/services/…"
+                />
+              )}
+            </Field>
+            <Problem error={change.error} />
+            <div className="buttons">
+              <button type="submit" className="primary" disabled={change.isPending}>
+                Save
+              </button>
+              {now.slack_connected && (
+                <button type="button" onClick={() => change.mutate({ slack_webhook: null })}>
+                  Disconnect Slack
+                </button>
+              )}
+              {change.isSuccess && <output>Saved.</output>}
+            </div>
+          </form>
         )}
       </Loaded>
     </Section>
