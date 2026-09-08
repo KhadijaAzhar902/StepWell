@@ -24,6 +24,24 @@
   box-sizing: border-box;
 }
 
+body,
+h1,
+h2,
+p,
+dl,
+dd,
+ol,
+ul,
+figure {
+  margin: 0;
+}
+
+ol,
+ul {
+  padding: 0;
+  list-style: none;
+}
+
 h1 {
   font-size: 1.75rem;
   line-height: 1.2;
@@ -42,6 +60,12 @@ small {
   font-size: 0.85rem;
 }
 
+code,
+pre {
+  font-family: ui-monospace, "Cascadia Code", Menlo, monospace;
+  font-size: 0.9em;
+}
+
 pre {
   overflow-x: auto;
   padding: 1rem;
@@ -52,6 +76,19 @@ pre {
 :focus-visible {
   outline: 2px solid var(--series);
   outline-offset: 2px;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid light-dark(#8297a0, #61757e);
+  border-radius: 4px;
+  padding: 0.5rem 0.75rem;
+  min-width: 0;
 }
 
 button {
@@ -254,6 +291,17 @@ section[aria-label] {
   overflow: hidden;
 }
 
+.prose,
+.quote {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 70ch;
+
+  &:empty {
+    display: none;
+  }
+}
+
 .arguments {
   display: grid;
   gap: 0.35rem;
@@ -319,6 +367,12 @@ section[aria-label] {
   color: var(--bad);
   border: 1px solid currentcolor;
   border-radius: 4px;
+}
+
+.empty,
+.loading {
+  padding: 2.5rem 0;
+  color: var(--soft);
 }
 
 .filters {
@@ -435,6 +489,12 @@ table {
   }
 }
 
+.figure {
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
 meter {
   width: 100%;
 }
@@ -500,5 +560,49 @@ figcaption {
     &:focus-visible span {
       background: var(--accent);
     }
+  }
+}
+
+@media (max-width: 48rem) {
+  .frame {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+
+    & > main {
+      padding: 1.25rem;
+    }
+  }
+
+  .sidebar {
+    position: static;
+    flex-flow: row wrap;
+    align-items: center;
+    height: auto;
+    padding: 0.75rem;
+
+    & .brand {
+      width: 100%;
+    }
+
+    & .team-name {
+      display: none;
+    }
+  }
+
+  .signed-in {
+    margin: 0 0 0 auto;
+
+    & span {
+      display: none;
+    }
+  }
+
+  form.inline {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .arguments > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
   }
 }
