@@ -115,6 +115,15 @@ export interface Settings {
   slack_connected: boolean;
 }
 
+export interface AuditEntry {
+  id: string;
+  actor: string;
+  action: string;
+  target: string;
+  details: Record<string, unknown>;
+  created_at: string;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Invitation, Key, Member, Role, Settings as TeamSettings } from "../api";
+import type { AuditEntry, Invitation, Key, Member, Role, Settings as TeamSettings } from "../api";
 import { useGet, useMe, useSend, useTeam } from "../team";
 import { Ago, Field, Loaded, Page, Problem, Secret } from "../ui";
 import { fields, NewPassword } from "./auth";
@@ -19,6 +19,7 @@ export function Settings() {
       {admin && <Keys />}
       {admin && <Team />}
       <Password />
+      {admin && <Audit />}
     </Page>
   );
 }
@@ -331,6 +332,44 @@ function Password() {
           {change.isSuccess && <output>Changed. Other browsers were signed out.</output>}
         </div>
       </form>
+    </Section>
+  );
+}
+
+function Audit() {
+  const audit = useGet<AuditEntry[]>("/audit");
+  return (
+    <Section title="Audit log">
+      <Loaded query={audit}>
+        {(entries) => (
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Who</th>
+                  <th>What</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody>
+                {entries.map((e) => (
+                  <tr key={e.id}>
+                    <td>
+                      <Ago at={e.created_at} />
+                    </td>
+                    <td>{e.actor}</td>
+                    <td>{e.action.replace(/[._]/g, " ")}</td>
+                    <td className="clip">
+                      {[e.target, ...Object.values(e.details)].filter((v) => v !== null).join(", ")}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Loaded>
     </Section>
   );
 }
