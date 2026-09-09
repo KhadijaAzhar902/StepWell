@@ -67,7 +67,7 @@ async def send_due(
         if webhook and step.status == alert.status and run.status not in FINAL:
             # Only names: Slack should not get customer data from the tool's input.
             need = _NEEDS[StepStatus(step.status)].format(tool=step.name)
-            link = f"<{public_url}/runs/{run.id}|Open the run>"
+            link = f"<{public_url}/{run.team_id}/runs/{run.id}|Open the run>"
             try:
                 message = {"text": f"The agent *{run.agent_name}* {need}. {link}"}
                 (await http.post(webhook, json=message)).raise_for_status()

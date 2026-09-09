@@ -64,7 +64,9 @@ async def test_each_action_is_announced_once(
             await s.execute(update(Alert).values(next_try_at=func.now()))
         assert (await send(), await send()) == (2, 0)
         assert len(sent) == 2
-        assert all("refund" in m and f"https://stepwell.test/runs/{run.id}" in m for m in sent)
+        assert all(
+            "refund" in m and f"https://stepwell.test/{team}/runs/{run.id}" in m for m in sent
+        )
         assert not any("4242" in m for m in sent), "customer data must not go to Slack"
 
 
