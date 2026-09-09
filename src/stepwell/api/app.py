@@ -3,6 +3,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
+from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
@@ -16,10 +17,15 @@ from ..engine.service import LEASE, Engine
 from ..errors import ConflictError, DeniedError, NotFoundError, SlowDownError
 from . import accounts, runs, worker
 from .rate_limit import RateLimit
+from .web import serve_web
 
 
 def create_app(
-    db: AsyncEngine, *, lease: timedelta = LEASE, public_url: str = "https://localhost"
+    db: AsyncEngine,
+    *,
+    lease: timedelta = LEASE,
+    public_url: str = "https://localhost",
+    web: Path | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -57,4 +63,6 @@ def create_app(
         async with db.connect() as c:
             await c.execute(text("SELECT 1"))
 
+    if web is not None:
+        serve_web(app, web)
     return app

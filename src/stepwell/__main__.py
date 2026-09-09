@@ -42,7 +42,7 @@ def main() -> None:
         asyncio.run(_reset_password(settings, args.email))
     else:
         db = create_async_engine(settings.database_url.get_secret_value(), pool_pre_ping=True)
-        app = create_app(db, public_url=settings.public_url.rstrip("/"))
+        app = create_app(db, public_url=settings.public_url.rstrip("/"), web=settings.web_dir)
         uvicorn.run(app, host=settings.host, port=settings.port)
 
 
