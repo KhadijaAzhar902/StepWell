@@ -1,5 +1,6 @@
 """The HTTP API: access control, validation and the full path of one run."""
 
+import json
 import uuid
 from collections.abc import AsyncIterator
 from typing import Any
@@ -88,6 +89,29 @@ async def test_one_run_from_start_to_finish(api: Api) -> None:
     detail = (await api("manage", "GET", f"/v1/runs/{run}")).json()
     assert (detail["status"], detail["output"]) == ("completed", "Refunded.")
     assert [x["kind"] for x in detail["steps"]] == ["model", "tool", "model"]
+
+
+async def test_the_models_words_are_replayed_byte_for_byte(api: Api) -> None:
+    """Claude refuses a conversation in which its earlier turns were altered."""
+    agent = (await api("worker", "PUT", "/v1/agents/refunds", **AGENT)).json()["id"]
+    await api("manage", "POST", "/v1/runs", agent="refunds", input="x")
+    body: dict[str, Any] = {"lease_id": str(uuid.uuid7())}
+    work = (await api("worker", "POST", "/v1/worker/claim", agent_ids=[agent], **body)).json()
+    content = [
+        {"type": "thinking", "thinking": "", "signature": "zz=="},
+        {"type": "text", "text": "\u00e9\u200b\U0001f600 "},
+        {
+            "type": "tool_use",
+            "id": "t",
+            "name": "gone",
+            "input": {"zeta": 1.0, "a": {"b": [], "a": 2}},
+        },
+    ]
+    output = {"stop_reason": "tool_use", "content": content}
+    path = f"/v1/worker/steps/{work['step_id']}/report"
+    r = await api("worker", "POST", path, outcome="succeeded", output=output, **body)
+    [_, assistant, _] = r.json()["model_call"]["messages"]
+    assert json.dumps(assistant["content"]) == json.dumps(content)
 
 
 async def test_keys_are_checked(api: Api, db: AsyncEngine) -> None:
