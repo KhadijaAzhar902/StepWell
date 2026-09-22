@@ -72,7 +72,9 @@ function People({ admin }: { admin: boolean }) {
                       value={m.role}
                       onChange={(e) => change.mutate({ id: m.id, role: e.target.value })}
                     >
-                      <RoleOptions />
+                      {ROLES.map(([role]) => (
+                        <option key={role}>{role}</option>
+                      ))}
                     </select>
                     <button
                       type="button"

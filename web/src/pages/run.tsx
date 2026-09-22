@@ -71,17 +71,29 @@ function TimelineStep({ step, open }: { step: Step; open: boolean }) {
       ) : (
         <>
           <h2>
-            {step.kind === "model" ? "The agent thinks" : <code>{step.name}</code>}{" "}
-            <Status of={step.status} />
+            {step.kind === "model" ? "Agent" : <code>{step.name}</code>} <Status of={step.status} />
           </h2>
           {step.kind === "tool" && <Arguments input={step.input} />}
-          <p className="prose">{said(step)}</p>
+          <Result text={said(step)} />
           {step.error && <p className="prose">{step.error}</p>}
         </>
       )}
       <p className="card-meta">{facts(step).join(" · ")}</p>
     </li>
   );
+}
+
+/** Tools often answer with a JSON object, which is easier to read as a list. */
+function Result({ text }: { text: string }) {
+  try {
+    const value: unknown = JSON.parse(text);
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      return <Arguments input={value as Record<string, unknown>} />;
+    }
+  } catch {
+    // Ordinary text.
+  }
+  return <p className="prose">{text}</p>;
 }
 
 function said(step: Step): string {
