@@ -12,7 +12,7 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from .. import alerts, audit, usage
+from .. import alerts, audit, metrics, usage
 from ..errors import ConflictError, NotFoundError
 from . import rules
 from .models import FINAL, SETTLED, Agent, Run, RunStatus, Step, StepKind, StepStatus
@@ -205,6 +205,7 @@ class Engine:
             )
             step.input_tokens += input_tokens
             step.output_tokens += output_tokens
+            metrics.steps.labels(step.kind, outcome).inc()
             await usage.add(
                 db,
                 team_id,
