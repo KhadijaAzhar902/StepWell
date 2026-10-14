@@ -16,6 +16,7 @@ from ..background import background_jobs
 from ..engine.service import LEASE, Engine
 from ..errors import ConflictError, DeniedError, NotFoundError, SlowDownError
 from . import accounts, runs, worker
+from .middleware import Requests
 from .rate_limit import RateLimit
 from .web import serve_web
 
@@ -34,6 +35,7 @@ def create_app(
         await db.dispose()
 
     app = FastAPI(title="Stepwell", lifespan=lifespan)
+    app.add_middleware(Requests)
     app.state.sessions = database.sessions(db)
     app.state.engine = Engine(app.state.sessions, lease)
     app.state.accounts = Accounts(app.state.sessions)
