@@ -39,6 +39,8 @@ async def create_key(
 
 async def find_key(sessions: async_sessionmaker[AsyncSession], secret: str) -> ApiKey | None:
     async with sessions() as db:
+        # Runs on every request, and a single query needs no transaction around it.
+        await db.connection(execution_options={"isolation_level": "AUTOCOMMIT"})
         found: ApiKey | None = await db.scalar(
             select(ApiKey).where(ApiKey.key_hash == hash_token(secret), ApiKey.revoked_at.is_(None))
         )

@@ -8,11 +8,13 @@ dependencies = [
     "alembic>=1.20.1",
     "asyncpg>=0.32.0",
     "fastapi>=0.168.5",
+    "httptools>=0.9.0",
     "httpx>=0.29.0",
     "prometheus-client>=0.27.0",
     "pydantic-settings>=2.16.4",
     "sqlalchemy[asyncio]>=2.0",
     "uvicorn>=0.58.0",
+    "uvloop>=0.24.0 ; sys_platform != 'win32'",
 ]
 
 [dependency-groups]
@@ -39,6 +41,7 @@ select = ["ASYNC", "B", "E", "F", "I", "N", "RUF", "S", "SIM", "UP"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["S101", "S105", "S106"]
+"scripts/**" = ["S311"]
 "src/stepwell/migrations/versions/**" = ["E501"]
 
 [tool.mypy]
