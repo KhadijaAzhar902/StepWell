@@ -40,7 +40,12 @@ def _serve(settings: Settings) -> None:
         pool_size=settings.database_pool,
         connect_args={"server_settings": {"statement_timeout": "30000"}},
     )
-    app = create_app(db, public_url=settings.public_url.rstrip("/"), web=settings.web_dir)
+    app = create_app(
+        db,
+        public_url=settings.public_url.rstrip("/"),
+        web=settings.web_dir,
+        requests_per_second=settings.requests_per_second,
+    )
     uvicorn.run(
         app,
         host=settings.host,

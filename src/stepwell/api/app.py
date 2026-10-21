@@ -27,6 +27,7 @@ def create_app(
     lease: timedelta = LEASE,
     public_url: str = "https://localhost",
     web: Path | None = None,
+    requests_per_second: float = 100,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -40,7 +41,7 @@ def create_app(
     app.state.engine = Engine(app.state.sessions, lease)
     app.state.accounts = Accounts(app.state.sessions)
     app.state.secure_cookies = public_url.startswith("https://")
-    app.state.rate_limit = RateLimit(per_second=100, burst=200)
+    app.state.rate_limit = RateLimit(requests_per_second, burst=2 * requests_per_second)
     for router in (accounts.router, runs.router, worker.router):
         app.include_router(router)
 

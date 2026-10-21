@@ -22,3 +22,5 @@ class Settings(BaseSettings):
     # Addresses of the load balancer, whose word about the visitor's address is trusted.
     trusted_proxies: str = "127.0.0.1"
     database_pool: int = 10
+    # The most that one team may send to each server.
+    requests_per_second: float = 100
