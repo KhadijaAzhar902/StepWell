@@ -41,3 +41,33 @@ To release a new version, push it under a new tag, run the migration task for
 it, then apply with the new `image_tag`. Keep Terraform's state in a private,
 encrypted bucket: it contains the database password.
 
+## What to watch
+
+Set `STEPWELL_METRICS_PORT` to serve Prometheus metrics on a private port.
+
+| Metric | Worry when |
+| --- | --- |
+| `stepwell_longest_wait_seconds` | It keeps growing: too few workers, or none connected |
+| `stepwell_open_runs{status="waiting"}` | It keeps growing: nobody is approving |
+| `stepwell_step_reports_total{outcome="uncertain"}` | It jumps: a tool or the model is failing |
+| `stepwell_request_seconds` | p95 rises, usually because the database is busy |
+| `stepwell_late_alerts` | Above zero for long: Slack refuses the messages |
+| `stepwell_job_failures_total` | It rises: read the logs |
+
+Each log line is one JSON object. `request_id` matches the `X-Request-Id` header.
+
+## When something goes wrong
+
+**Runs stay queued.** Open *Agents*. If no worker is connected, start one. If one
+is, the run may belong to an older version with a tool that was since removed:
+run a worker that still has it, or cancel the run. Check too that the team has
+not reached its token limit.
+
+**Many actions need checking at once.** Workers died in the middle of them, often
+because they were killed without `SIGTERM` or ran out of memory. Resolve them in
+the inbox, and give workers time to stop: 30 seconds suits most tools.
+
+**The database was restored from a backup.** Anything done after the backup is
+unknown to Stepwell. Before you start the workers, compare recent actions with
+the systems they changed.
+
