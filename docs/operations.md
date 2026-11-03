@@ -71,3 +71,14 @@ the inbox, and give workers time to stop: 30 seconds suits most tools.
 unknown to Stepwell. Before you start the workers, compare recent actions with
 the systems they changed.
 
+## Capacity
+
+`scripts/load_test.py` measures Stepwell alone: the model and the tools answer at
+once. On a 2017 laptop (Intel i5-8250U) that ran the server, the database and
+the test together, one server handled about 20 steps a second, answering in
+34 ms at the median with one worker. The limit was one CPU core of the server,
+so add servers rather than bigger ones. Measure on your own hardware before you
+plan around a number.
+
+An agent usually waits seconds for the model at each step, so 20 steps a second
+is on the order of a hundred runs in progress at once.
