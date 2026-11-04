@@ -1,10 +1,19 @@
 /** Routes and the frame around every page. */
 
 import { useQueryClient } from "@tanstack/react-query";
-import { Navigate, NavLink, Outlet, Route, Routes, useNavigate, useParams } from "react-router";
+import {
+  Link,
+  Navigate,
+  NavLink,
+  Outlet,
+  Route,
+  Routes,
+  useNavigate,
+  useParams,
+} from "react-router";
 import { ApiError, call, type InboxItem, type Usage } from "./api";
 import { Agents } from "./pages/agents";
-import { AcceptInvitation, SignIn, SignUp } from "./pages/auth";
+import { AcceptInvitation, NewTeam, SignIn, SignUp } from "./pages/auth";
 import { Inbox } from "./pages/inbox";
 import { Run } from "./pages/run";
 import { Runs } from "./pages/runs";
@@ -21,6 +30,7 @@ export function App() {
       <Route path="/sign-in" element={<SignIn />} />
       <Route path="/sign-up" element={<SignUp />} />
       <Route path="/invitation" element={<AcceptInvitation />} />
+      <Route path="/new-team" element={<NewTeam />} />
       <Route path="/" element={<FirstTeam />} />
       <Route path="/:team" element={<Frame />}>
         <Route index element={<Navigate to="inbox" replace />} />
@@ -41,13 +51,7 @@ function FirstTeam() {
   if (!me.data) return null;
   const teams = me.data.teams;
   const team = teams.find((t) => t.id === localStorage.getItem(LAST_TEAM)) ?? teams[0];
-  if (team) return <Navigate to={`/${team.id}/inbox`} replace />;
-  return (
-    <main className="narrow">
-      <h1>You are not in a team</h1>
-      <p>Ask an admin for a new invitation.</p>
-    </main>
-  );
+  return <Navigate to={team ? `/${team.id}/inbox` : "/new-team"} replace />;
 }
 
 function NotSignedIn({ error }: { error: Error }) {
@@ -120,6 +124,7 @@ function Sidebar() {
       <NavLink to="settings">Settings</NavLink>
       <div className="signed-in">
         <span title={me.data?.email}>{me.data?.name}</span>
+        <Link to="/new-team">New team</Link>
         <button type="button" className="link" onClick={signOut}>
           Sign out
         </button>

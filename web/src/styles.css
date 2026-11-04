@@ -207,7 +207,7 @@ form {
     border-color: #5d8796;
   }
 
-  & a {
+  & > a {
     display: flex;
     justify-content: space-between;
     padding: 0.45rem 0.75rem;
@@ -241,6 +241,10 @@ form {
   margin-top: auto;
   padding: 0 0.75rem;
   font-size: 0.9rem;
+
+  & a {
+    color: inherit;
+  }
 }
 
 .page-head {

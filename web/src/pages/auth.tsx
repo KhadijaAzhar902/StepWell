@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FormEvent, ReactNode } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
-import { ApiError, call } from "../api";
+import { ApiError, call, type Team } from "../api";
 import { useMe } from "../team";
 import { Field, Problem } from "../ui";
 
@@ -85,6 +85,34 @@ export function SignUp() {
       </form>
       <p>
         Already have an account? <Link to="/sign-in">Sign in</Link>
+      </p>
+    </Card>
+  );
+}
+
+export function NewTeam() {
+  const queries = useQueryClient();
+  const navigate = useNavigate();
+  const create = useMutation({
+    mutationFn: (body: unknown) => call<Team>("POST", "/teams", { body }),
+    onSuccess: async (team) => {
+      await queries.invalidateQueries({ queryKey: ["me"] });
+      navigate(`/${team.id}/inbox`);
+    },
+  });
+  return (
+    <Card title="Create a team">
+      <form onSubmit={(e) => create.mutate(fields(e))}>
+        <Field label="Team name" hint="Each team has its own agents, people and keys.">
+          {(p) => <input {...p} name="name" maxLength={100} required />}
+        </Field>
+        <Problem error={create.error} />
+        <button type="submit" className="primary" disabled={create.isPending}>
+          Create team
+        </button>
+      </form>
+      <p>
+        <Link to="/">Back</Link>
       </p>
     </Card>
   );
