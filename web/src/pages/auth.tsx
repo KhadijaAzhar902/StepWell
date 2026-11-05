@@ -164,7 +164,9 @@ export function AcceptInvitation() {
         <Problem error={join.error} />
         {join.error instanceof ApiError && join.error.status === 409 && (
           <p>
-            <Link to="/sign-in">Sign in</Link>, then open the invitation link again.
+            <Link to={`/sign-in?next=${encodeURIComponent(`/invitation#${token}`)}`}>
+              Sign in to accept it
+            </Link>
           </p>
         )}
         <button type="submit" className="primary" disabled={join.isPending}>
