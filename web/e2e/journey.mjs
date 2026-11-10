@@ -94,6 +94,14 @@ try {
   await open("Settings");
   await shot("10-phone");
 
+  await page.getByRole("link", { name: "New team" }).click();
+  await page.getByLabel("Team name").fill("Second shop");
+  await press("Create team");
+  await page.getByText("Nothing needs you right now.").waitFor();
+  await page.getByLabel("Team", { exact: true }).selectOption("Lamp & Loom");
+  await open("Agents");
+  await page.getByRole("heading", { name: "refunds" }).waitFor();
+
   await press("Sign out");
   await page.getByRole("heading", { name: "Sign in" }).waitFor();
   await page.goBack();
