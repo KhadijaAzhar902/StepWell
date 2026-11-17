@@ -1,0 +1,37 @@
+# Stepwell on your own machine: docker compose up --build, then http://localhost:8000
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: stepwell
+      POSTGRES_PASSWORD: local-only
+    volumes: ["data:/var/lib/postgresql"]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U stepwell]
+      interval: 2s
+      retries: 30
+
+  migrate:
+    build: .
+    image: stepwell
+    command: [migrate]
+    environment: &settings
+      STEPWELL_DATABASE_URL: postgresql+asyncpg://stepwell:local-only@db/stepwell
+      STEPWELL_PUBLIC_URL: http://localhost:${STEPWELL_PORT:-8000}
+    depends_on:
+      db: { condition: service_healthy }
+
+  server:
+    image: stepwell
+    environment: *settings
+    ports: ["127.0.0.1:${STEPWELL_PORT:-8000}:8000"]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request as r; r.urlopen('http://localhost:8000/readyz')"]
+      interval: 3s
+      timeout: 10s
+      retries: 20
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  data:
