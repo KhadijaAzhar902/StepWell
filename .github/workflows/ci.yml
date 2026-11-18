@@ -57,3 +57,21 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm audit --omit=dev
+
+  journey:
+    # The image that ships, used by a new customer in a real browser.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: uv sync --locked
+      - run: npm ci
+        working-directory: web
+      - run: docker compose up --build --detach --wait
+      - run: node e2e/journey.mjs
+        working-directory: web
+        env: { PYTHON: ../.venv/bin/python }
+      - run: docker compose logs server
+        if: failure()
