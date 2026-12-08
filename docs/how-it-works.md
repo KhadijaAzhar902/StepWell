@@ -55,3 +55,25 @@ A worker chooses its own lease id and may send any request again. Claiming with
 the same id, or reporting the same result twice, returns the same answer and
 counts usage once. A dropped connection therefore never leaves an action in doubt.
 
+## Deployments
+
+An agent's settings are stored as immutable versions. A run keeps the version it
+began with, so changing a prompt never alters a run halfway. New workers finish
+old runs, as long as they still have the tools that those runs may use.
+
+On `SIGTERM` a worker finishes its current steps and hands its runs back at once.
+
+## Design choices
+
+**PostgreSQL is the queue.** Claiming uses `FOR UPDATE SKIP LOCKED`. The state
+and the queue change in one transaction, so they can never disagree, and there
+is one system to run instead of two.
+
+**The database's clock is the only clock.** Servers may disagree about the time
+without breaking a lease.
+
+**The rules are pure functions.** `engine/rules.py` decides what happens next
+without touching the database or the clock, so every crash can be tested directly.
+
+**Workers pull.** They connect out to Stepwell, so they work behind a firewall and
+need no public address.
